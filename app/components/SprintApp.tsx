@@ -3,15 +3,17 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { liveSteps, nextStep, PHASES, prevStep, STEPS, timeLabel, getStep, type Phase } from "@/lib/steps";
-import type { StepStatus } from "@/lib/types";
+import { canDrive, isTeam, participant, ROLE_LABEL, SOLO_ID } from "@/lib/team";
+import type { Sprint, StepStatus } from "@/lib/types";
 import { Timer } from "./Timer";
-import { useSprint } from "./useSprint";
+import { MeContext, useIdentity, useSprint } from "./useSprint";
 import { StepBody } from "./StepBody";
 
 const ICON: Record<StepStatus, string> = { todo: "○", active: "◐", done: "●", skipped: "↷" };
 
 export function SprintApp({ id }: { id: string }) {
   const { sprint, update, missing } = useSprint(id);
+  const ident = useIdentity(id);
   const [ai, setAi] = useState<{ ai: boolean; model: string } | null>(null);
   useEffect(() => {
     fetch("/api/coach").then((r) => r.json()).then(setAi).catch(() => setAi({ ai: false, model: "" }));
@@ -28,18 +30,25 @@ export function SprintApp({ id }: { id: string }) {
         <Link href="/">Back to sprints</Link>
       </main>
     );
-  if (!sprint) return <main className="center muted">Loading…</main>;
+  if (!sprint || !ident.ready) return <main className="center muted">Loading…</main>;
+
+  const team = isTeam(sprint);
+  const meP = participant(sprint, ident.me);
+  // Team mode with a roster: everyone says who they are first. Setup stays open while the roster is empty.
+  if (team && sprint.participants.length > 0 && !meP) return <JoinGate sprint={sprint} choose={ident.choose} />;
+  const me = team ? ident.me ?? "" : SOLO_ID;
+  const drive = canDrive(sprint, me) || (team && sprint.participants.length === 0);
 
   const step = getStep(sprint.current);
   const live = new Set(liveSteps(sprint.setup.format));
   const go = (n: number) =>
-    update((d) => {
+    drive && update((d) => {
       if (d.status[d.current] === "active") d.status[d.current] = "todo";
       d.current = n;
       if (d.status[n] === "todo") d.status[n] = "active";
     });
   const finish = (how: "done" | "skipped") =>
-    update((d) => {
+    drive && update((d) => {
       d.status[d.current] = how;
       const nx = nextStep(d.current);
       if (nx !== null) {
@@ -52,6 +61,7 @@ export function SprintApp({ id }: { id: string }) {
   const done = STEPS.filter((s) => sprint.status[s.n] === "done").length;
 
   return (
+    <MeContext.Provider value={{ me, choose: ident.choose }}>
     <div className="shell">
       <aside className="sidebar">
         <Link href="/" className="brand">Foundation Sprint</Link>
@@ -66,7 +76,8 @@ export function SprintApp({ id }: { id: string }) {
                   key={s.n}
                   className={`navstep ${s.n === sprint.current ? "current" : ""} st-${sprint.status[s.n]} ${live.has(s.n) || s.optional ? "" : "offplan"}`}
                   onClick={() => go(s.n)}
-                  title={live.has(s.n) || s.optional ? "" : "Not in this sprint format (homework or skipped), still open"}
+                  disabled={!drive}
+                  title={!drive ? "The Facilitator moves the group between steps" : live.has(s.n) || s.optional ? "" : "Not in this sprint format (homework or skipped), still open"}
                 >
                   <span className="icon">{ICON[sprint.status[s.n]]}</span>
                   <span className="num">{s.n}</span>
@@ -78,6 +89,12 @@ export function SprintApp({ id }: { id: string }) {
           ))}
         </nav>
         <div className="side-foot">
+          {team && meP && (
+            <div className="whoami">
+              <div><strong>{meP.name}</strong> · {ROLE_LABEL[meP.role]}</div>
+              <button className="link small" onClick={() => ident.choose(null)}>Switch person</button>
+            </div>
+          )}
           <Link href={`/sprint/${sprint.id}/print`} className="btn">Print one-pager</Link>
           <div className="muted small">{ai ? (ai.ai ? `AI rivals: ${ai.model}` : "Built-in prompts (no API key)") : ""}</div>
         </div>
@@ -103,14 +120,41 @@ export function SprintApp({ id }: { id: string }) {
         </section>
 
         <footer className="step-foot">
-          <button disabled={prevStep(step.n) === null} onClick={() => go(prevStep(step.n)!)}>← Back</button>
-          <span className="spacer" />
-          <button onClick={() => finish("skipped")}>Skip for now</button>
-          <button className="primary" onClick={() => finish("done")}>
-            {nextStep(step.n) === null ? "Mark done" : `Done, next: ${getStep(nextStep(step.n)!).title} →`}
-          </button>
+          {drive ? (
+            <>
+              <button disabled={prevStep(step.n) === null} onClick={() => go(prevStep(step.n)!)}>← Back</button>
+              <span className="spacer" />
+              <button onClick={() => finish("skipped")}>Skip for now</button>
+              <button className="primary" onClick={() => finish("done")}>
+                {nextStep(step.n) === null ? "Mark done" : `Done, next: ${getStep(nextStep(step.n)!).title} →`}
+              </button>
+            </>
+          ) : (
+            <span className="muted">The Facilitator moves the group to the next step. Your screen follows along.</span>
+          )}
         </footer>
       </main>
     </div>
+    </MeContext.Provider>
+  );
+}
+
+/** Team mode: pick who you are in this tab. */
+function JoinGate({ sprint, choose }: { sprint: Sprint; choose: (id: string) => void }) {
+  return (
+    <main className="center join">
+      <div className="brand">Foundation Sprint</div>
+      <h1>{sprint.name}</h1>
+      <p className="muted">Who's at this screen? Each person uses their own tab or device, so their notes and votes stay private until the reveal.</p>
+      <div className="join-list">
+        {sprint.participants.map((p) => (
+          <button key={p.id} onClick={() => choose(p.id)}>
+            <strong>{p.name}</strong>
+            <span className="muted small">{ROLE_LABEL[p.role]}</span>
+          </button>
+        ))}
+      </div>
+      <Link href="/" className="muted small">Back to sprints</Link>
+    </main>
   );
 }

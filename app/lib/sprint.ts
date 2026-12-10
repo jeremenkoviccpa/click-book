@@ -17,6 +17,7 @@ export function newSprint(name = "Untitled sprint"): Sprint {
     createdAt: now,
     updatedAt: now,
     setup: { project: name, decider: "", team: "", mode: "solo", format: "two-day", context: "" },
+    participants: [],
     current: 0,
     status,
     timers: {},

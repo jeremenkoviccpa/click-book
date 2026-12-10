@@ -4,7 +4,8 @@
 import { newSprint } from "./sprint";
 import type { Sprint } from "./types";
 
-const KEY = "click-sprints-v1";
+export const STORAGE_KEY = "click-sprints-v1";
+const KEY = STORAGE_KEY;
 
 function readAll(): Record<string, Sprint> {
   if (typeof window === "undefined") return {};

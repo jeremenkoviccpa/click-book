@@ -35,7 +35,7 @@ export function PrintView({ id }: { id: string }) {
             <div className="eyebrow">Foundation Sprint</div>
             <h1>{s.setup.project}</h1>
           </div>
-          <div className="meta">Decider: {s.setup.decider || "n/a"} · {s.setup.mode} · {new Date(s.updatedAt).toLocaleDateString()}</div>
+          <div className="meta">Decider: {s.setup.decider || "n/a"} · {s.setup.mode === "team" && s.setup.team ? `Team: ${s.setup.team}` : s.setup.mode} · {new Date(s.updatedAt).toLocaleDateString()}</div>
         </header>
 
         <section className="op-hypo">

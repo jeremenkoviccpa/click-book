@@ -1,4 +1,5 @@
 import { competitors, scaleById } from "./sprint";
+import { scaleVoteCounts } from "./team";
 import type { Sprint } from "./types";
 
 export interface Point {
@@ -54,7 +55,9 @@ export function chartFlags(points: Point[]): ChartFlag[] {
 export function rankAxisPairs(s: Sprint, limit = 3): Array<{ x: string; y: string; score: number }> {
   const out: Array<{ x: string; y: string; score: number }> = [];
   const comps = competitors(s);
-  const pool = s.scaleVotes.length >= 2 ? s.scales.filter((sc) => s.scaleVotes.includes(sc.id)) : s.scales;
+  const votes = scaleVoteCounts(s);
+  const voted = s.scales.filter((sc) => votes[sc.id]);
+  const pool = voted.length >= 2 ? voted : s.scales;
   for (let i = 0; i < pool.length; i++)
     for (let j = i + 1; j < pool.length; j++) {
       const a = pool[i], b = pool[j];

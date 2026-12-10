@@ -8,10 +8,11 @@ import { assembleHypothesis, SLOT_LABELS, SLOT_SOURCE_STEP } from "@/lib/hypothe
 import { ADVANTAGE_TAGS, COMPETITOR_TAGS, OPTION_COLORS, optionLetter, PRINCIPLE_TAGS, SCORECARD } from "@/lib/method";
 import { advantage, approaches, competitors, decisionsDigest, firstPick, gorilla, lensWins, noteText, pickedNotes, scaleById, uid } from "@/lib/sprint";
 import { liveSteps, suggestedMinutes, type StepDef } from "@/lib/steps";
-import type { HypothesisSlot, Lens, Scale, Sprint } from "@/lib/types";
+import { assignRole, canDecide, isTeam, MAX_TEAM, myScaleVotes, myScore, ROLE_LABEL, scaleVoteCounts, scorers, setScore, syncSetupNames, toggleScaleVote } from "@/lib/team";
+import type { HypothesisSlot, Lens, Role, Scale, Sprint } from "@/lib/types";
 import { NoteBoard } from "./NoteBoard";
 import { Quad, type QuadPoint } from "./Quad";
-import { coach, type Update } from "./useSprint";
+import { coach, useMe, type Update } from "./useSprint";
 
 interface P {
   sprint: Sprint;
@@ -61,13 +62,13 @@ function Setup({ sprint, update }: P) {
       <label>One-line context (optional; helps the rivals)
         <textarea value={s.context} onChange={(e) => set({ context: e.target.value })} rows={2} placeholder="What exists today, what you're unsure about" />
       </label>
-      <label>Decider<input value={s.decider} onChange={(e) => set({ decider: e.target.value })} placeholder="Who has the final say?" /></label>
+      {s.mode === "solo" && <label>Decider<input value={s.decider} onChange={(e) => set({ decider: e.target.value })} placeholder="Who has the final say?" /></label>}
       <fieldset>
         <legend>Mode</legend>
         <label className="radio"><input type="radio" checked={s.mode === "solo"} onChange={() => set({ mode: "solo" })} /> Solo: I'm the Decider and the agent plays the team of rivals</label>
-        <label className="radio disabled"><input type="radio" disabled checked={s.mode === "team"} onChange={() => set({ mode: "team" })} /> Team: everyone on their own device (coming next)</label>
+        <label className="radio"><input type="radio" checked={s.mode === "team"} onChange={() => set({ mode: "team" })} /> Team: up to {MAX_TEAM} people, each on their own screen, with one Decider</label>
       </fieldset>
-      {s.mode === "team" && <label>Team (max 5)<input value={s.team} onChange={(e) => set({ team: e.target.value })} /></label>}
+      {s.mode === "team" && <Roster sprint={sprint} update={update} />}
       <fieldset>
         <legend>Format</legend>
         {([
@@ -83,6 +84,53 @@ function Setup({ sprint, update }: P) {
         Suggested live time for this format: about {Math.round(total / 6) / 10} hours across {liveSteps(s.format).length} steps. Every timer can be stretched, cut or ignored, and any step can be skipped and revisited.
       </p>
     </div>
+  );
+}
+
+/** Team roster: names and roles. Whoever builds the roster becomes its first person in this tab. */
+function Roster({ sprint, update }: { sprint: Sprint; update: Update }) {
+  const { me, choose } = useMe();
+  const [name, setName] = useState("");
+  const add = () => {
+    const n = name.trim();
+    if (!n || sprint.participants.length >= MAX_TEAM) return;
+    const id = uid("p");
+    const first = sprint.participants.length === 0;
+    update((d) => {
+      // The first person defaults to Decider; everyone after that joins as a team member.
+      d.participants.push({ id, name: n, role: first ? "decider" : "member" });
+      syncSetupNames(d);
+    });
+    if (first || !me) choose(id);
+    setName("");
+  };
+  const link = (id: string) => (typeof window === "undefined" ? "" : `${window.location.origin}/sprint/${sprint.id}?as=${id}`);
+  return (
+    <fieldset className="roster">
+      <legend>Team ({sprint.participants.length}/{MAX_TEAM})</legend>
+      {sprint.participants.map((p) => (
+        <div key={p.id} className="roster-row">
+          <input value={p.name} onChange={(e) => update((d) => { const x = d.participants.find((z) => z.id === p.id); if (x) x.name = e.target.value; syncSetupNames(d); })} aria-label="Name" />
+          <select value={p.role} onChange={(e) => update((d) => assignRole(d, p.id, e.target.value as Role))} aria-label={`${p.name} role`}>
+            {(Object.keys(ROLE_LABEL) as Role[]).map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
+          </select>
+          {p.id === me ? <span className="muted small">this tab</span> : <a className="small" href={link(p.id)} target="_blank" rel="noreferrer">Open as {p.name || "them"} ↗</a>}
+          <button className="mini" onClick={() => update((d) => { d.participants = d.participants.filter((z) => z.id !== p.id); syncSetupNames(d); })} title="Remove">×</button>
+        </div>
+      ))}
+      {sprint.participants.length < MAX_TEAM && (
+        <div className="composer">
+          <input value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} placeholder={sprint.participants.length ? "Add a teammate" : "Your name (you start as the Decider)"} aria-label="Teammate name" />
+          <button onClick={add}>Add</button>
+        </div>
+      )}
+      {!sprint.participants.some((p) => p.role === "decider") && sprint.participants.length > 0 && <div className="flag warn">! Pick a Decider: someone has to make the final calls.</div>}
+      <p className="muted small">
+        Each person works in their own tab and sees only their own notes until the Facilitator reveals them. Votes stay hidden until the Decider's turn,
+        and slider scores are combined as the team median. For now sprints live in this browser, so the tabs need to be on this computer; the shared
+        backend for separate devices is next.
+      </p>
+    </fieldset>
   );
 }
 
@@ -151,13 +199,15 @@ function BasicsCard({ sprint, go }: P) {
 // ---------------- Differentiation ----------------
 
 function ScaleTable({ sprint, update, custom, go }: P & { custom: boolean }) {
+  const { me } = useMe();
+  const team = isTeam(sprint);
   const comps = competitors(sprint);
   const scales = sprint.scales.filter((s) => s.custom === custom);
   if (!comps.length) return <Missing what="The competition" step={5} go={go} />;
   const set = (scaleId: string, entity: string, v: number) =>
     update((d) => {
       const sc = d.scales.find((x) => x.id === scaleId);
-      if (sc) sc.scores[entity] = v;
+      if (sc) setScore(d, sc, me, entity, v);
     });
   const entities = [{ id: "us", label: sprint.setup.project || "Us", us: true }, ...comps.map((c) => ({ id: c.id, label: c.text, us: false }))];
   return (
@@ -166,6 +216,7 @@ function ScaleTable({ sprint, update, custom, go }: P & { custom: boolean }) {
         <span className="chip us">● {sprint.setup.project || "Us"} (realistic best version)</span>
         {comps.map((c) => <span key={c.id} className="chip">{c.id === sprint.boards.competition.gorillaId ? "🦍 " : ""}{c.text}</span>)}
       </div>
+      {team && <p className="muted small">Score on your own first. These sliders are yours; the chart uses the team median.</p>}
       {scales.length === 0 && <div className="empty">No custom scales yet.</div>}
     <div className="scales">
       {scales.map((sc) => (
@@ -173,14 +224,15 @@ function ScaleTable({ sprint, update, custom, go }: P & { custom: boolean }) {
           <div className="scale-head">
             <span>{sc.left}</span>
             <strong>{sc.left} ↔ {sc.right}</strong>
+            {team && <span className="muted small">{scorers(sc)} scored</span>}
             <span>{sc.right}</span>
-            {sc.custom && <button className="mini" onClick={() => update((d) => { d.scales = d.scales.filter((x) => x.id !== sc.id); d.scaleVotes = d.scaleVotes.filter((v) => v !== sc.id); d.axes = d.axes.map((a) => (a === sc.id ? null : a)) as Sprint["axes"]; })}>×</button>}
+            {sc.custom && <button className="mini" onClick={() => update((d) => { d.scales = d.scales.filter((x) => x.id !== sc.id); d.scaleVotes = d.scaleVotes.filter((v) => v !== sc.id); for (const k in d.scaleVotesBy ?? {}) d.scaleVotesBy![k] = d.scaleVotesBy![k].filter((v) => v !== sc.id); d.axes = d.axes.map((a) => (a === sc.id ? null : a)) as Sprint["axes"]; })}>×</button>}
           </div>
           {entities.map((e) => (
             <label key={e.id} className={`slider ${e.us ? "us" : ""}`}>
               <span className="who">{e.label}</span>
-              <input type="range" min={0} max={100} value={sc.scores[e.id] ?? 50} onChange={(ev) => set(sc.id, e.id, Number(ev.target.value))} aria-label={`${e.label} on ${sc.left} to ${sc.right}`} />
-              <span className="val">{sc.scores[e.id] ?? 50}</span>
+              <input type="range" min={0} max={100} value={myScore(sprint, sc, me, e.id)} onChange={(ev) => set(sc.id, e.id, Number(ev.target.value))} aria-label={`${e.label} on ${sc.left} to ${sc.right}`} />
+              <span className="val" title={team ? `Team median ${sc.scores[e.id] ?? 50}` : ""}>{myScore(sprint, sc, me, e.id)}{team && <span className="muted small"> · team {sc.scores[e.id] ?? 50}</span>}</span>
             </label>
           ))}
         </div>
@@ -236,34 +288,38 @@ function CustomScales(p: P) {
 }
 
 function PickScales({ sprint, update }: P) {
-  const toggle = (id: string) =>
-    update((d) => {
-      if (d.scaleVotes.includes(id)) d.scaleVotes = d.scaleVotes.filter((v) => v !== id);
-      else if (d.scaleVotes.length < 6) d.scaleVotes.push(id);
-    });
-  const pool = sprint.scaleVotes.length ? sprint.scales.filter((s) => sprint.scaleVotes.includes(s.id)) : sprint.scales;
+  const { me } = useMe();
+  const team = isTeam(sprint);
+  const decider = canDecide(sprint, me);
+  const mine = myScaleVotes(sprint, me);
+  const counts = scaleVoteCounts(sprint);
+  const toggle = (id: string) => update((d) => toggleScaleVote(d, me, id));
+  const voted = sprint.scales.filter((s) => counts[s.id]);
+  // The Decider chooses from the scales that got votes, most votes first.
+  const pool = voted.length ? [...voted].sort((a, b) => counts[b.id] - counts[a.id]) : sprint.scales;
   const best = rankAxisPairs(sprint);
   const setAxis = (i: 0 | 1, id: string) => update((d) => { d.axes[i] = id || null; });
   return (
     <div className="pick">
-      <h3>1 · Vote for your top 6 ({sprint.scaleVotes.length}/6)</h3>
+      <h3>1 · Vote for your top 6 ({mine.length}/6)</h3>
       <div className="scale-chips">
         {sprint.scales.map((s) => (
-          <button key={s.id} className={`chip-btn ${sprint.scaleVotes.includes(s.id) ? "on" : ""}`} onClick={() => toggle(s.id)}>
-            {s.left} ↔ <strong>{s.right}</strong> <span className="muted small">us {s.scores.us ?? 50}</span>
+          <button key={s.id} className={`chip-btn ${mine.includes(s.id) ? "on" : ""}`} onClick={() => toggle(s.id)}>
+            {s.left} ↔ <strong>{s.right}</strong> <span className="muted small">us {s.scores.us ?? 50}{team && counts[s.id] ? ` · ${counts[s.id]} vote${counts[s.id] > 1 ? "s" : ""}` : ""}</span>
           </button>
         ))}
       </div>
       <h3>2 · Decider picks two</h3>
+      {!decider && <p className="muted small">Waiting for the Decider to pick the two axes.</p>}
       <div className="axis-pick">
         <label>Horizontal axis
-          <select value={sprint.axes[0] ?? ""} onChange={(e) => setAxis(0, e.target.value)}>
+          <select disabled={!decider} value={sprint.axes[0] ?? ""} onChange={(e) => setAxis(0, e.target.value)}>
             <option value="">Choose…</option>
             {pool.map((s) => <option key={s.id} value={s.id} disabled={s.id === sprint.axes[1]}>{s.left} ↔ {s.right}</option>)}
           </select>
         </label>
         <label>Vertical axis
-          <select value={sprint.axes[1] ?? ""} onChange={(e) => setAxis(1, e.target.value)}>
+          <select disabled={!decider} value={sprint.axes[1] ?? ""} onChange={(e) => setAxis(1, e.target.value)}>
             <option value="">Choose…</option>
             {pool.map((s) => <option key={s.id} value={s.id} disabled={s.id === sprint.axes[0]}>{s.left} ↔ {s.right}</option>)}
           </select>
@@ -275,7 +331,7 @@ function PickScales({ sprint, update }: P) {
           {best.map((b) => {
             const x = scaleById(sprint, b.x)!, y = scaleById(sprint, b.y)!;
             return (
-              <button key={b.x + b.y} className="idea" onClick={() => update((d) => { d.axes = [b.x, b.y]; })}>
+              <button key={b.x + b.y} className="idea" disabled={!decider} onClick={() => update((d) => { d.axes = [b.x, b.y]; })}>
                 <strong>{x.right} × {y.right}</strong><span>nearest competitor {b.score} points away</span>
               </button>
             );
@@ -287,6 +343,9 @@ function PickScales({ sprint, update }: P) {
 }
 
 function DiffChart({ sprint, update, go }: P) {
+  const { me } = useMe();
+  const decider = canDecide(sprint, me);
+  const team = isTeam(sprint);
   const x = scaleById(sprint, sprint.axes[0]);
   const y = scaleById(sprint, sprint.axes[1]);
   if (!x || !y) return <Missing what="The two differentiators" step={9} go={go} />;
@@ -303,22 +362,22 @@ function DiffChart({ sprint, update, go }: P) {
           points={pts.map<QuadPoint>((p) => ({ ...p }))}
           onMove={(id, vx, vy) => update((d) => {
             const sx = d.scales.find((s) => s.id === d.axes[0]); const sy = d.scales.find((s) => s.id === d.axes[1]);
-            if (sx) sx.scores[id] = vx; if (sy) sy.scores[id] = vy;
+            if (sx) setScore(d, sx, me, id, vx); if (sy) setScore(d, sy, me, id, vy);
           })}
         />
-        <div className="muted small">Drag any dot to adjust its score. The sliders in steps 7 and 8 update too.</div>
+        <div className="muted small">{team ? "Dots sit at the team median. Dragging one changes your own score, so it moves only as far as the median does." : "Drag any dot to adjust its score. The sliders in steps 7 and 8 update too."}</div>
       </div>
       <div className="chart-side">
         <div className="axis-pick">
-          <label>Horizontal<select value={x.id} onChange={(e) => setAxis(0, e.target.value)}>{sprint.scales.map((s) => <option key={s.id} value={s.id} disabled={s.id === y.id}>{s.left} ↔ {s.right}</option>)}</select></label>
-          <label>Vertical<select value={y.id} onChange={(e) => setAxis(1, e.target.value)}>{sprint.scales.map((s) => <option key={s.id} value={s.id} disabled={s.id === x.id}>{s.left} ↔ {s.right}</option>)}</select></label>
-          <button onClick={swap}>⇄ Swap axes</button>
+          <label>Horizontal<select disabled={!decider} value={x.id} onChange={(e) => setAxis(0, e.target.value)}>{sprint.scales.map((s) => <option key={s.id} value={s.id} disabled={s.id === y.id}>{s.left} ↔ {s.right}</option>)}</select></label>
+          <label>Vertical<select disabled={!decider} value={y.id} onChange={(e) => setAxis(1, e.target.value)}>{sprint.scales.map((s) => <option key={s.id} value={s.id} disabled={s.id === x.id}>{s.left} ↔ {s.right}</option>)}</select></label>
+          <button onClick={swap} disabled={!decider}>⇄ Swap axes</button>
         </div>
         <h3>Facilitator check</h3>
         {flags.map((f, i) => <div key={i} className={`flag ${f.level}`}>{f.level === "ok" ? "✓" : "!"} {f.text}</div>)}
         <h3>Other pairs to try</h3>
         {rankAxisPairs(sprint, 4).filter((b) => !(b.x === x.id && b.y === y.id)).map((b) => (
-          <button key={b.x + b.y} className="idea" onClick={() => update((d) => { d.axes = [b.x, b.y]; })}>
+          <button key={b.x + b.y} className="idea" disabled={!decider} onClick={() => update((d) => { d.axes = [b.x, b.y]; })}>
             <strong>{scaleById(sprint, b.x)!.right} × {scaleById(sprint, b.y)!.right}</strong><span>clearance {b.score}</span>
           </button>
         ))}
@@ -449,6 +508,8 @@ function Lenses({ sprint, update, go }: P) {
 }
 
 function CustomLenses({ sprint, update, go }: P) {
+  const { me } = useMe();
+  const decider = canDecide(sprint, me);
   const [c, setC] = useState("");
   if (!approaches(sprint).length) return <Missing what="The list of approaches" step={13} go={go} />;
   const picked = sprint.pickedCriteria;
@@ -475,7 +536,7 @@ function CustomLenses({ sprint, update, go }: P) {
       </div>
       <div className="scale-chips">
         {sprint.criteria.map((cr) => (
-          <button key={cr} className={`chip-btn ${picked.includes(cr) ? "on" : ""}`} onClick={() => update((d) => {
+          <button key={cr} disabled={!decider} className={`chip-btn ${picked.includes(cr) ? "on" : ""}`} onClick={() => update((d) => {
             if (d.pickedCriteria.includes(cr)) d.pickedCriteria = d.pickedCriteria.filter((z) => z !== cr);
             else if (d.pickedCriteria.length < 2) d.pickedCriteria.push(cr);
           })}>{picked.includes(cr) ? "✓ " : ""}{cr}</button>
@@ -510,6 +571,8 @@ function CustomLenses({ sprint, update, go }: P) {
 }
 
 function Decide({ sprint, update, go }: P) {
+  const { me } = useMe();
+  const decider = canDecide(sprint, me);
   const opts = approaches(sprint);
   if (!opts.length) return <Missing what="The list of approaches" step={13} go={go} />;
   const wins = lensWins(sprint);
@@ -540,22 +603,23 @@ function Decide({ sprint, update, go }: P) {
           })}
         </tbody>
       </table>
+      {!decider && <p className="muted small">The Decider picks the top bet and the backup.</p>}
       <div className="axis-pick">
         <label>Top bet
-          <select value={sprint.topBet ?? ""} onChange={(e) => update((d) => { d.topBet = e.target.value || null; if (d.backup === d.topBet) d.backup = null; })}>
+          <select disabled={!decider} value={sprint.topBet ?? ""} onChange={(e) => update((d) => { d.topBet = e.target.value || null; if (d.backup === d.topBet) d.backup = null; })}>
             <option value="">Choose…</option>
             {opts.map((o) => <option key={o.id} value={o.id}>{o.text}</option>)}
           </select>
         </label>
         <label>Backup
-          <select value={sprint.backup ?? ""} onChange={(e) => update((d) => { d.backup = e.target.value || null; })}>
+          <select disabled={!decider} value={sprint.backup ?? ""} onChange={(e) => update((d) => { d.backup = e.target.value || null; })}>
             <option value="">Choose…</option>
             {opts.filter((o) => o.id !== sprint.topBet).map((o) => <option key={o.id} value={o.id}>{o.text}</option>)}
           </select>
         </label>
       </div>
       <label className="form">Why (optional)
-        <textarea rows={2} value={sprint.decisionNote} onChange={(e) => update((d) => { d.decisionNote = e.target.value; })} />
+        <textarea rows={2} readOnly={!decider} value={sprint.decisionNote} onChange={(e) => update((d) => { d.decisionNote = e.target.value; })} />
       </label>
       {sprint.topBet && ranked[0] && sprint.topBet !== ranked[0].id && wins[ranked[0].id] > wins[sprint.topBet] && (
         <div className="flag warn">! {ranked[0].text} wins on more lenses. That's fine if one lens matters most, but say which one.</div>

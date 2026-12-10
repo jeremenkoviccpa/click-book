@@ -154,7 +154,7 @@ label.radio.disabled { color: var(--muted); }
 .chip-btn { border-radius: 20px; font-size: 13.5px; }
 .chip-btn.on { background: var(--ink); color: #fff; border-color: var(--ink); }
 .chip-btn.on .muted { color: #ccc; }
-.axis-pick { display: flex; gap: 12px; align-items: end; flex-wrap: wrap; margin: 10px 0; }
+.axis-pick { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; margin: 10px 0; }
 .axis-pick label { display: grid; gap: 4px; font-size: 13px; font-weight: 600; min-width: 220px; }
 
 /* ---------- charts ---------- */
@@ -207,7 +207,7 @@ details summary { cursor: pointer; font-size: 12.5px; color: var(--muted); }
 .print-page { padding: 20px; }
 .print-bar { display: flex; justify-content: space-between; max-width: 1120px; margin: 0 auto 12px; }
 .onepager { background: #fff; max-width: 1120px; margin: 0 auto; padding: 22px 26px; border: 1px solid var(--line); font-size: 12px; }
-.onepager header { display: flex; justify-content: space-between; align-items: end; border-bottom: 2px solid var(--ink); padding-bottom: 6px; }
+.onepager header { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid var(--ink); padding-bottom: 6px; }
 .onepager h1 { font-size: 24px; margin: 0; }
 .onepager h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.05em; margin: 0 0 6px; }
 .eyebrow { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--accent); font-weight: 700; }
@@ -221,7 +221,7 @@ details summary { cursor: pointer; font-size: 12.5px; color: var(--muted); }
 .onepager .principles { padding-left: 16px; margin: 4px 0 0; }
 .onepager .principles li { font-size: 11.5px; margin-bottom: 3px; }
 .approaches { list-style: none; padding: 0; margin: 0 0 8px; display: grid; gap: 5px; }
-.approaches li { display: flex; gap: 6px; align-items: start; }
+.approaches li { display: flex; gap: 6px; align-items: flex-start; }
 .approaches li.bet strong { text-decoration: underline; text-decoration-color: var(--accent); text-decoration-thickness: 2px; }
 .approaches .why { color: var(--muted); font-size: 11px; }
 .sc-print { display: flex; flex-wrap: wrap; gap: 4px; }
@@ -230,6 +230,24 @@ details summary { cursor: pointer; font-size: 12.5px; color: var(--muted); }
 .op-lenses { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 8px; }
 .lens-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
 .onepager footer { margin-top: 6px; }
+
+/* ---------- Team mode ---------- */
+span.mini { display: inline-block; padding: 2px 7px; font-size: 12px; border-radius: 6px; border: 1px solid transparent; line-height: 1.4; }
+.nv-steps span.on { background: var(--ink); color: #fff; }
+.teambar { display: grid; gap: 8px; margin-bottom: 12px; }
+.teambar-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.people { display: flex; gap: 6px; flex-wrap: wrap; }
+.person { border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 3px 10px; font-size: 13px; }
+.whoami { border-top: 1px solid var(--line); padding: 8px 2px 4px; font-size: 13px; display: grid; gap: 2px; }
+.whoami .link { justify-self: start; padding: 0; }
+.navstep:disabled { opacity: 1; cursor: default; }
+.join { text-align: center; max-width: 520px; margin: 0 auto; }
+.join h1 { margin: 0; }
+.join-list { display: grid; gap: 8px; width: 100%; }
+.join-list button { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; text-align: left; }
+.roster { display: grid; gap: 8px; }
+.roster-row { display: grid; grid-template-columns: 1fr 150px auto auto; gap: 8px; align-items: center; }
+.roster-row a { white-space: nowrap; }
 
 @media print {
   @page { size: A4 landscape; margin: 8mm; }

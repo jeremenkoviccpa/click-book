@@ -6,6 +6,17 @@ export type StepStatus = "todo" | "active" | "done" | "skipped";
 export type SprintFormat = "two-day" | "one-day" | "differentiation" | "opportunity";
 export type SprintMode = "solo" | "team";
 
+/** Team mode: up to 5 people, exactly one Decider, at most one Facilitator. */
+export type Role = "decider" | "facilitator" | "member";
+export interface Participant {
+  id: string;
+  name: string;
+  role: Role;
+}
+
+/** Team Note-and-Vote: write alone, then reveal and vote silently, then the Decider picks. */
+export type BoardPhase = "write" | "vote" | "decide";
+
 /** Note-and-Vote boards. Advantages and competition use tags inside one board. */
 export type BoardKey =
   | "customer"
@@ -28,7 +39,12 @@ export interface Note {
   rival?: string;
   why?: string;
   tag?: NoteTag;
+  /** Total votes. In team mode this is the sum of `voters`. */
   votes: number;
+  /** Team mode: who wrote it. Never shown in the UI; used to hide notes until the reveal. */
+  authorId?: string;
+  /** Team mode: participant id -> dots that person put on this note. */
+  voters?: Record<string, number>;
 }
 
 export interface Pushback {
@@ -46,6 +62,8 @@ export interface Board {
   pushback: Pushback[];
   /** Where the last rivals came from, shown in the UI. */
   rivalSource?: "claude" | "built-in";
+  /** Team mode only. Missing means "write". */
+  phase?: BoardPhase;
 }
 
 export interface Scale {
@@ -55,6 +73,8 @@ export interface Scale {
   custom: boolean;
   /** entity id ("us" or a competitor note id) -> 0..100 */
   scores: Record<string, number>;
+  /** Team mode: participant id -> that person's scores. `scores` holds the median. */
+  byPerson?: Record<string, Record<string, number>>;
 }
 
 export interface LensAxis {
@@ -103,13 +123,17 @@ export interface Sprint {
     format: SprintFormat;
     context: string;
   };
+  /** Team mode roster. Empty in solo mode. */
+  participants: Participant[];
   current: number;
   status: Record<number, StepStatus>;
   timers: Record<number, TimerState>;
   boards: Record<BoardKey, Board>;
   scales: Scale[];
-  /** Scale ids voted into the top 6. */
+  /** Scale ids voted into the top 6 (solo). */
   scaleVotes: string[];
+  /** Team mode: participant id -> that person's top 6 scale ids. */
+  scaleVotesBy?: Record<string, string[]>;
   /** [x scale id, y scale id] */
   axes: [string | null, string | null];
   summaries: Record<string, ApproachSummary>;
