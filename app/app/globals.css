@@ -249,6 +249,35 @@ span.mini { display: inline-block; padding: 2px 7px; font-size: 12px; border-rad
 .roster-row { display: grid; grid-template-columns: 1fr 150px auto auto; gap: 8px; align-items: center; }
 .roster-row a { white-space: nowrap; }
 
+/* ---------- Research + first test ---------- */
+.research { margin-top: 18px; display: grid; gap: 8px; }
+.research h3 { margin: 0; }
+.research p { margin: 4px 0; }
+.research-head { display: flex; gap: 16px; align-items: flex-start; justify-content: space-between; }
+.findings { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; }
+.finding, .evidence { border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; background: #fff; display: grid; gap: 4px; }
+.finding-head { display: flex; gap: 8px; align-items: center; }
+.stats { color: var(--blue); }
+.cites { display: inline-flex; gap: 3px; font-size: 12px; }
+.cites a { color: var(--blue); text-decoration: none; }
+.sticky.research { background: #e8f3ea; }
+.sources summary { cursor: pointer; font-size: 13px; color: var(--muted); }
+.sources ol { font-size: 13px; padding-left: 20px; margin: 6px 0; }
+.evidence-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 10px; }
+.evidence dl { margin: 0; display: grid; gap: 4px; }
+.evidence dl > div { display: grid; grid-template-columns: 90px 1fr; gap: 8px; font-size: 13px; }
+.evidence dt { color: var(--muted); }
+.evidence dd { margin: 0; }
+.testplan { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; align-items: start; }
+.testplan label:first-child { grid-column: 1 / -1; }
+.testplan textarea { field-sizing: content; min-height: 3.2em; }
+.pre { white-space: pre-wrap; font: inherit; margin: 0; }
+.page2 { margin-top: 24px; }
+.tp-print { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px 18px; }
+.tp-print .tp-main { grid-column: 1 / -1; }
+.tp-print p { white-space: pre-wrap; margin: 2px 0 6px; font-size: 13px; }
+.research-print { margin: 4px 0; padding-left: 18px; }
+
 @media print {
   @page { size: A4 landscape; margin: 8mm; }
   body { background: #fff; }
@@ -256,13 +285,14 @@ span.mini { display: inline-block; padding: 2px 7px; font-size: 12px; border-rad
   .print-page { padding: 0; }
   .onepager { border: none; padding: 0; max-width: none; zoom: 0.78; }
   .op-grid, .lens-row, .onepager section { break-inside: avoid; }
+  .page2 { break-before: page; margin-top: 0; }
 }
 
 @media (max-width: 900px) {
   .shell { grid-template-columns: 1fr; }
   .sidebar { position: static; height: auto; }
   .main { padding: 16px; }
-  .chart-step, .manifesto-grid, .op-grid { grid-template-columns: 1fr; }
+  .chart-step, .manifesto-grid, .op-grid, .testplan { grid-template-columns: 1fr; }
   .columns.cols-2, .columns.cols-3, .columns.cols-4 { grid-template-columns: 1fr; }
 }
 

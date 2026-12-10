@@ -1,7 +1,7 @@
 // The facilitator's "team of rivals" and pushback. The API route asks Claude when a key
 // is configured; everything here is the built-in fallback that works with no key.
 
-import type { BoardKey, NoteTag, Pushback } from "./types";
+import type { BoardKey, NoteTag, Pushback, TestPlan } from "./types";
 
 export interface CoachNote {
   id: string;
@@ -10,7 +10,7 @@ export interface CoachNote {
 }
 
 export interface CoachRequest {
-  task: "rivals" | "scales" | "loops";
+  task: "rivals" | "scales" | "loops" | "testplan";
   board?: BoardKey;
   notes: CoachNote[];
   digest: string;
@@ -37,6 +37,8 @@ export interface CoachResponse {
   pushback: Pushback[];
   scales?: ScaleIdea[];
   plan?: string;
+  /** "testplan" task, Claude only. The client builds the built-in plan itself. */
+  testPlan?: Omit<TestPlan, "source">;
   error?: string;
 }
 
@@ -243,6 +245,7 @@ function cap(s: string) {
 
 export function builtInResponse(req: CoachRequest): CoachResponse {
   if (req.task === "scales") return { source: "built-in", rivals: [], pushback: [], scales: builtInScales(req.digest) };
+  if (req.task === "testplan") return { source: "built-in", rivals: [], pushback: [] };
   if (req.task === "loops") return { source: "built-in", rivals: [], pushback: [], plan: builtInLoops(req.digest) };
   const board = req.board ?? "customer";
   return {

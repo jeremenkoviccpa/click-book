@@ -4,6 +4,8 @@ import Link from "next/link";
 import { assembleHypothesis } from "@/lib/hypothesis";
 import { OPTION_COLORS, optionLetter, SCORECARD } from "@/lib/method";
 import { advantage, approaches, competitors, firstPick, gorilla, lensWins, noteText, pickedNotes, scaleById } from "@/lib/sprint";
+import { statsLine } from "@/lib/research";
+import { TEST_PLAN_FIELDS } from "@/lib/testplan";
 import { DiffQuad } from "./StepBody";
 import { Quad } from "./Quad";
 import { useSprint } from "./useSprint";
@@ -103,6 +105,49 @@ export function PrintView({ id }: { id: string }) {
         </section>
         <footer className="small muted">Top bet: {noteText(s, "options", s.topBet) || "n/a"} · Backup: {noteText(s, "options", s.backup) || "n/a"}</footer>
       </article>
+
+      {(s.testPlan || s.research?.competition || s.research?.approaches) && (
+        <article className="onepager page2">
+          <header>
+            <div>
+              <div className="brand">Foundation Sprint</div>
+              <h1>{s.name}: first test</h1>
+            </div>
+          </header>
+          {s.testPlan && (
+            <section className="tp-print">
+              {TEST_PLAN_FIELDS.map((f) => (
+                <div key={f.key} className={f.key === "assumption" ? "tp-main" : ""}>
+                  <h2>{f.label}</h2>
+                  <p>{s.testPlan![f.key]}</p>
+                </div>
+              ))}
+            </section>
+          )}
+          {s.research?.competition?.competitors && (
+            <section>
+              <h2>Competition on the web</h2>
+              <p className="small">{s.research.competition.summary}</p>
+              <ul className="small research-print">
+                {s.research.competition.competitors.map((c) => (
+                  <li key={c.name}><b>{c.name}</b> ({c.kind}): {c.angle}{c.stats && !c.stats.error ? ` · ${statsLine(c.stats)}` : ""}</li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {s.research?.approaches?.approaches && (
+            <section>
+              <h2>Evidence by approach</h2>
+              <p className="small">{s.research.approaches.summary}</p>
+            </section>
+          )}
+          {(s.research?.competition || s.research?.approaches) && (
+            <footer className="small muted">
+              Sources: {[...new Map([...(s.research?.competition?.sources ?? []), ...(s.research?.approaches?.sources ?? [])].map((x) => [x.url, x])).values()].slice(0, 12).map((x) => x.url.replace(/^https?:\/\/(www\.)?/, "").slice(0, 60)).join(" · ")}
+            </footer>
+          )}
+        </article>
+      )}
     </div>
   );
 }

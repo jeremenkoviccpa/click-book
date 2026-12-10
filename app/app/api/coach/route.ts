@@ -48,6 +48,17 @@ const ScaleSchema = z.object({
 
 const LoopsSchema = z.object({ plan: z.string().describe("A short plain-text test plan, under 160 words") });
 
+const TestPlanSchema = z.object({
+  assumption: z.string().describe("The riskiest assumption, as one sentence that a test could prove wrong"),
+  experiment: z.string().describe("What to build or fake in a few days: a realistic prototype, landing page or concierge version, and what it must show"),
+  versus: z.string().describe("What people use side by side with it in the session, usually the gorilla, and the task they do with both"),
+  recruit: z.string().describe("Who to test with (about 5 people), the screening question, and concrete places to find them for this market"),
+  script: z.string().describe("A numbered session script of 4-6 short lines: past behaviour, the task, what to watch, the ask"),
+  signal: z.string().describe("Pass and fail thresholds based on what people do (sign up, pay, book), not what they say"),
+  schedule: z.string().describe("A one-week schedule in one or two sentences"),
+  next: z.string().describe("What to do after a pass, a mixed result and a fail"),
+});
+
 const TAG_HINT: Record<string, string> = {
   advantages: "Give exactly one rival answer per tag: capability, insight, motivation.",
   competition: "Tag each as direct, substitute or nothing (doing nothing). Include at least one non-obvious alternative.",
@@ -99,6 +110,25 @@ export async function POST(req: Request) {
       });
       if (r.stop_reason === "refusal" || !r.parsed_output) return Response.json(fallback);
       return Response.json({ source: "claude", rivals: [], pushback: [], plan: r.parsed_output.plan } satisfies CoachResponse);
+    }
+
+    if (body.task === "testplan") {
+      const r = await client.messages.parse({
+        model: MODEL,
+        max_tokens: 6000,
+        system: SYSTEM,
+        messages: [
+          {
+            role: "user",
+            content: `${ctx}
+
+The sprint is done. Plan the first test: one small, fast experiment (about a week) aimed at the riskiest part of the Founding Hypothesis, judged by the scorecard (answers of "not-yet" and "maybe" are the weak spots) and any research above. Use a realistic prototype or fake tested with about five real customers, side by side with the strongest alternative. Make recruiting concrete for this customer and market. Keep every field short and practical.`,
+          },
+        ],
+        output_config: { format: zodOutputFormat(TestPlanSchema) },
+      });
+      if (r.stop_reason === "refusal" || !r.parsed_output) return Response.json(fallback);
+      return Response.json({ source: "claude", rivals: [], pushback: [], testPlan: r.parsed_output } satisfies CoachResponse);
     }
 
     const step = stepByKey(body.board ?? "customer") ?? getStep(2);

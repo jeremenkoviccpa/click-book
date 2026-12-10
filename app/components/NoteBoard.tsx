@@ -74,7 +74,7 @@ export function NoteBoard({ board, sprint, update, tags, pick, gorilla, placehol
     update((d) => {
       const bd = d.boards[board];
       // Replace earlier rival notes that weren't picked or voted, so asking again gives fresh ideas.
-      bd.notes = bd.notes.filter((n) => n.source === "me" || n.votes > 0 || bd.picked.includes(n.id));
+      bd.notes = bd.notes.filter((n) => n.source !== "rival" || n.votes > 0 || bd.picked.includes(n.id));
       for (const r of res.rivals) bd.notes.push({ id: uid("r"), text: r.text, source: "rival", rival: r.rival, why: r.why, tag: r.tag, votes: 0 });
       bd.pushback = res.pushback;
       bd.rivalSource = res.source;
@@ -222,7 +222,12 @@ export function NoteBoard({ board, sprint, update, tags, pick, gorilla, placehol
                   ) : (
                     <div className="sticky-text" onDoubleClick={() => mayEdit(n.authorId) && setEditing(n.id)}>{n.text}</div>
                   )}
-                  {n.source === "rival" && <div className="rival">{n.rival}{n.why ? `: ${n.why}` : ""}</div>}
+                  {n.source !== "me" && <div className="rival">{n.rival}{n.why ? `: ${n.why}` : ""}</div>}
+                  {n.links && n.links.length > 0 && (
+                    <div className="cites">
+                      {n.links.slice(0, 4).map((l, i) => <a key={l.url} href={l.url} target="_blank" rel="noreferrer" title={l.title}>[{i + 1}]</a>)}
+                    </div>
+                  )}
                   <div className="sticky-foot">
                     {(() => {
                       const shown = showTotals ? n.votes : myVotes(n, me);

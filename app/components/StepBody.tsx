@@ -11,8 +11,14 @@ import { liveSteps, suggestedMinutes, type StepDef } from "@/lib/steps";
 import { assignRole, canDecide, isTeam, MAX_TEAM, myScaleVotes, myScore, ROLE_LABEL, scaleVoteCounts, scorers, setScore, syncSetupNames, toggleScaleVote } from "@/lib/team";
 import type { HypothesisSlot, Lens, Role, Scale, Sprint } from "@/lib/types";
 import { NoteBoard } from "./NoteBoard";
+import { ApproachResearch, CompetitionResearch } from "./Research";
+import { builtInTestPlan, TEST_PLAN_FIELDS, testPlanText, weakestParts } from "@/lib/testplan";
+import { researchDigest } from "@/lib/research";
 import { Quad, type QuadPoint } from "./Quad";
 import { coach, useMe, type Update } from "./useSprint";
+
+/** v1 is solo with the user as Decider. Team mode is built but hidden until it's switched on. */
+const TEAM_ENABLED = process.env.NEXT_PUBLIC_TEAM_MODE === "1";
 
 interface P {
   sprint: Sprint;
@@ -36,7 +42,7 @@ export function StepBody({ step, ...p }: P & { step: StepDef }) {
     case "customLenses": return <CustomLenses {...p} />;
     case "decide": return <Decide {...p} />;
     case "hypothesis": return <Hypothesis {...p} />;
-    case "loops": return <Loops {...p} />;
+    case "test": return <FirstTest {...p} />;
   }
 }
 
@@ -66,7 +72,9 @@ function Setup({ sprint, update }: P) {
       <fieldset>
         <legend>Mode</legend>
         <label className="radio"><input type="radio" checked={s.mode === "solo"} onChange={() => set({ mode: "solo" })} /> Solo: I'm the Decider and the agent plays the team of rivals</label>
-        <label className="radio"><input type="radio" checked={s.mode === "team"} onChange={() => set({ mode: "team" })} /> Team: up to {MAX_TEAM} people, each on their own screen, with one Decider</label>
+        {(TEAM_ENABLED || s.mode === "team") && (
+          <label className="radio"><input type="radio" checked={s.mode === "team"} onChange={() => set({ mode: "team" })} /> Team: up to {MAX_TEAM} people, each on their own screen, with one Decider</label>
+        )}
       </fieldset>
       {s.mode === "team" && <Roster sprint={sprint} update={update} />}
       <fieldset>
@@ -162,6 +170,7 @@ function Board({ step, sprint, update }: P & { step: StepDef }) {
           {pickedNotes(sprint, "competition").length > 0 && !sprint.boards.competition.gorillaId && (
             <div className="missing">Mark one picked competitor as the 800-pound gorilla (🦍): the biggest alternative you have to beat.</div>
           )}
+          <CompetitionResearch sprint={sprint} update={update} />
         </>
       );
     case "principles":
@@ -498,6 +507,7 @@ function Lenses({ sprint, update, go }: P) {
   if (!approaches(sprint).length) return <Missing what="The list of approaches" step={13} go={go} />;
   return (
     <>
+      <ApproachResearch sprint={sprint} update={update} />
       <OptionLegend sprint={sprint} />
       <p className="muted small">Drag each letter. Compare approaches to each other ("higher or lower than B?") rather than scoring them in isolation. Top-right is best on every lens.</p>
       <div className="lens-grid">
@@ -676,29 +686,62 @@ function Hypothesis({ sprint, update, go }: P) {
   );
 }
 
-function Loops({ sprint, update }: P) {
+const ANSWER_LABEL = { yes: "yes", maybe: "maybe", "not-yet": "not yet", unset: "unanswered" } as const;
+
+function FirstTest({ sprint, update }: P) {
   const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState("");
   const h = assembleHypothesis(sprint);
+  const plan = sprint.testPlan;
+  const weakest = weakestParts(sprint).slice(0, 2);
+  const card = sprint.hypothesis.scorecard;
   const gen = async () => {
     setBusy(true);
-    // Edited hypothesis slots come first so they win over the raw picks.
+    setNote("");
+    const fallback = builtInTestPlan(sprint);
+    // Edited hypothesis slots and the scorecard come first; research adds facts if there is any.
     const digest = [
+      `Founding hypothesis: ${h.sentence}`,
       `Customer: ${h.slots.customer}`,
       `Top bet: ${h.slots.approach}`,
-      decisionsDigest(sprint),
-      `Hypothesis: ${h.sentence}`,
       `Backup: ${noteText(sprint, "options", sprint.backup)}`,
-    ].join("\n");
-    const body = { task: "loops", notes: [], digest };
-    const r = (await coach<CoachResponse>(body)) ?? builtInResponse(body as never);
-    update((d) => { d.loops = r.plan ?? ""; });
+      `Scorecard: ${SCORECARD.map((q) => `${q.q} ${card[q.id] ?? "unanswered"}`).join("; ")}`,
+      `Least sure about (built-in guess): ${fallback.assumption}`,
+      decisionsDigest(sprint),
+      researchDigest(sprint.research),
+    ].filter(Boolean).join("\n");
+    const body = { task: "testplan", notes: [], digest };
+    const r = await coach<CoachResponse>(body);
+    const fromClaude = r?.source === "claude" && r.testPlan;
+    if (!fromClaude) setNote(r?.error ?? "Drafted with built-in prompts. Add the API key for a plan written by Claude.");
+    update((d) => { d.testPlan = fromClaude ? { ...r!.testPlan!, source: "claude" } : fallback; });
     setBusy(false);
   };
+  const set = (k: keyof Omit<NonNullable<Sprint["testPlan"]>, "source">, v: string) =>
+    update((d) => { d.testPlan = { ...(d.testPlan ?? builtInTestPlan(d)), [k]: v, source: "edited" }; });
   return (
     <div className="form">
       <blockquote className="hypothesis small">{h.sentence}</blockquote>
-      <div><button className="accent" onClick={gen} disabled={busy}>{busy ? "Drafting…" : "Draft a first test plan"}</button></div>
-      <textarea rows={12} value={sprint.loops} onChange={(e) => update((d) => { d.loops = e.target.value; })} placeholder="Riskiest assumption, the experiment, who you'll test with, what counts as success" />
+      <p className="muted small">
+        Weakest on the scorecard: {weakest.map((id) => `${SCORECARD.find((q) => q.id === id)?.q} (${ANSWER_LABEL[card[id] ?? "unset"]})`).join(", ")}.
+        {Object.keys(card).length === 0 && " Fill in the scorecard on the Founding Hypothesis step to aim the test better."}
+      </p>
+      <div className="row">
+        <button className="accent" onClick={gen} disabled={busy}>{busy ? "Drafting…" : plan ? "Draft again" : "Draft the first test"}</button>
+        {plan && <button onClick={() => navigator.clipboard?.writeText(testPlanText(plan))}>Copy plan</button>}
+        {plan && <span className="muted small">{plan.source === "claude" ? "Drafted by Claude" : plan.source === "edited" ? "Edited" : "Built-in draft"}</span>}
+      </div>
+      {note && <div className="muted small">{note}</div>}
+      {!plan && sprint.loops && <div className="card"><div className="muted small">Earlier notes</div><pre className="pre">{sprint.loops}</pre></div>}
+      {plan && (
+        <div className="testplan">
+          {TEST_PLAN_FIELDS.map((f) => (
+            <label key={f.key}>{f.label}
+              <textarea rows={f.rows} value={plan[f.key]} onChange={(e) => set(f.key, e.target.value)} />
+            </label>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

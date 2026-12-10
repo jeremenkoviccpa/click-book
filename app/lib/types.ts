@@ -34,8 +34,10 @@ export type NoteTag = AdvantageTag | CompetitorTag | PrincipleTag;
 export interface Note {
   id: string;
   text: string;
-  /** "me" = written by the user; "rival" = proposed by the agent's team of rivals */
-  source: "me" | "rival";
+  /** "me" = written by the user; "rival" = the agent's team of rivals; "research" = found on the web */
+  source: "me" | "rival" | "research";
+  /** Research notes: where the facts came from. */
+  links?: Source[];
   rival?: string;
   why?: string;
   tag?: NoteTag;
@@ -45,6 +47,95 @@ export interface Note {
   authorId?: string;
   /** Team mode: participant id -> dots that person put on this note. */
   voters?: Record<string, number>;
+}
+
+// ---------- Web research ----------
+
+export interface Source {
+  title: string;
+  url: string;
+}
+
+/** Ahrefs numbers for a competitor's site (organic search only). */
+export interface SiteStats {
+  domain: string;
+  orgTraffic?: number;
+  orgKeywords?: number;
+  domainRating?: number;
+  error?: string;
+}
+
+export interface KeywordStat {
+  keyword: string;
+  country: string;
+  volume?: number;
+  difficulty?: number;
+  /** USD cents */
+  cpc?: number;
+  trafficPotential?: number;
+}
+
+export type CompetitorKind = "direct" | "substitute" | "nothing";
+
+export interface CompetitorFinding {
+  name: string;
+  kind: CompetitorKind;
+  /** What it is and how the customer uses it today, one sentence. */
+  what: string;
+  /** Where it's strong or weak for this customer, one sentence. */
+  angle: string;
+  domain?: string;
+  /** Indexes into the result's sources. */
+  sources: number[];
+  stats?: SiteStats;
+}
+
+/** Evidence for one approach, organised by the four Magic Lenses. */
+export interface ApproachEvidence {
+  optionId: string;
+  customer: string;
+  pragmatic: string;
+  growth: string;
+  money: string;
+  /** Things that already exist and look like this approach. */
+  lookalikes: string[];
+  keywords: KeywordStat[];
+  sources: number[];
+}
+
+export interface ResearchResult {
+  kind: "competition" | "approaches";
+  at: string;
+  model: string;
+  summary: string;
+  sources: Source[];
+  competitors?: CompetitorFinding[];
+  approaches?: ApproachEvidence[];
+  /** Whether Ahrefs numbers were fetched. */
+  ahrefs: boolean;
+  notes: string[];
+}
+
+// ---------- First test ----------
+
+export interface TestPlan {
+  source: "claude" | "built-in" | "edited";
+  /** The part of the hypothesis we're least sure about. */
+  assumption: string;
+  /** What we build or fake to test it. */
+  experiment: string;
+  /** What we put next to it so people compare, usually the gorilla. */
+  versus: string;
+  /** Who, how many and where we find them. */
+  recruit: string;
+  /** What we ask or watch for in each session. */
+  script: string;
+  /** What people have to do for us to call it a pass. */
+  signal: string;
+  /** When each part happens. */
+  schedule: string;
+  /** What we do after: pass, mixed, fail. */
+  next: string;
 }
 
 export interface Pushback {
@@ -150,5 +241,8 @@ export interface Sprint {
     overrides: Partial<Record<HypothesisSlot, string>>;
     scorecard: Record<string, ScoreAnswer>;
   };
+  /** Old free-text test plan; kept so earlier saves still show it. */
   loops: string;
+  testPlan?: TestPlan;
+  research?: Partial<Record<ResearchResult["kind"], ResearchResult>>;
 }

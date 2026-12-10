@@ -18,7 +18,7 @@ export type StepKind =
   | "customLenses"
   | "decide"
   | "hypothesis"
-  | "loops";
+  | "test";
 
 export type Phase = "setup" | "basics" | "differentiation" | "approach" | "after";
 
@@ -46,7 +46,7 @@ export const PHASES: Record<Phase, { label: string; day: string }> = {
   basics: { label: "Basics", day: "Day 1 · morning" },
   differentiation: { label: "Differentiation", day: "Day 1 · afternoon" },
   approach: { label: "Approach", day: "Day 2" },
-  after: { label: "Next", day: "After" },
+  after: { label: "Next", day: "After the sprint" },
 };
 
 export const STEPS: StepDef[] = [
@@ -332,20 +332,19 @@ export const STEPS: StepDef[] = [
   },
   {
     n: 19,
-    key: "loops",
-    title: "Tiny loops",
+    key: "test",
+    title: "First test",
     phase: "after",
-    kind: "loops",
-    minutes: 0,
-    optional: true,
+    kind: "test",
+    minutes: 30,
     output: "Test plan",
     explain:
-      "Optional. Turn the riskiest part of the hypothesis into a small, fast experiment, such as a prototype tested with a handful of real customers in a week. Repeat until it clicks.",
-    prompts: ["What would a customer have to do (pay, sign up, book) to convince you?"],
+      "The sprint ends in a bet, so plan how to check it. Pick the part of the hypothesis you're least sure about and design one small experiment for next week: a realistic fake, about five real customers, side by side with the gorilla, judged by what people do rather than what they say.",
+    prompts: ["What would a customer have to do (pay, sign up, book) to convince you?", "Which answer on the scorecard worries you most?"],
   },
 ];
 
-export const LAST_CORE_STEP = 18;
+export const LAST_CORE_STEP = 19;
 
 export function getStep(n: number): StepDef {
   const s = STEPS.find((x) => x.n === n);

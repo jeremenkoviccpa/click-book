@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { liveSteps, nextStep, PHASES, prevStep, STEPS, timeLabel, getStep, type Phase } from "@/lib/steps";
+import { LAST_CORE_STEP, liveSteps, nextStep, PHASES, prevStep, STEPS, timeLabel, getStep, type Phase } from "@/lib/steps";
 import { canDrive, isTeam, participant, ROLE_LABEL, SOLO_ID } from "@/lib/team";
 import type { Sprint, StepStatus } from "@/lib/types";
 import { Timer } from "./Timer";
@@ -103,7 +103,7 @@ export function SprintApp({ id }: { id: string }) {
       <main className="main">
         <header className="step-head">
           <div className="crumbs">
-            {PHASES[step.phase].day} · {step.optional ? `Step ${step.n} (optional)` : `Step ${step.n} of 18 · ${timeLabel(step)}`} · Output: {step.output}
+            {PHASES[step.phase].day} · {step.optional ? `Step ${step.n} (optional)` : `Step ${step.n} of ${LAST_CORE_STEP} · ${timeLabel(step)}`} · Output: {step.output}
           </div>
           <h1>{step.title}</h1>
           <p className="explain">{step.explain}</p>
