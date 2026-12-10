@@ -1,0 +1,9 @@
+# Book page screenshots: read-only reference, never published
+source/
+node_modules/
+.next/
+.vercel/
+.env*.local
+.env
+*.tsbuildinfo
+.DS_Store
