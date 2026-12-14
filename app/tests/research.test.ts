@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { keywordStats, siteStats } from "@/lib/ahrefs";
-import { collectSources, competitorNote, compactNumber, domainOf, keywordLine, researchNotes, statsLine, toIndexes, type ResearchBlock } from "@/lib/research";
+import { citedSources, collectSources, competitorNote, compactNumber, domainOf, keywordLine, matchApproachIds, researchNotes, statsLine, toIndexes, type ResearchBlock } from "@/lib/research";
 import { newSprint } from "@/lib/sprint";
+import type { ResearchResult } from "@/lib/types";
 import { builtInTestPlan, riskiestAssumption, testPlanText, weakestParts } from "@/lib/testplan";
 
 // Shaped like a Messages API response that used the web_search tool.
@@ -117,5 +118,30 @@ describe("first test plan", () => {
     expect(p.experiment).toContain("Weekly hot drop");
     expect(p.recruit).toContain("5 young city locals");
     expect(testPlanText(p)).toContain("Success signal\nPass: at least 3 of 5");
+  });
+});
+
+describe("matchApproachIds", () => {
+  const known = [{ id: "n_a1", text: "Tonight's pick" }, { id: "n_b2", text: "Share to Closish" }];
+  it("matches exact, bracketed, spaced and text ids", () => {
+    expect(matchApproachIds(["n_a1", "[n_b2]"], known)).toEqual(["n_a1", "n_b2"]);
+    expect(matchApproachIds([" N_B2 ", "tonight's pick"], known)).toEqual(["n_b2", "n_a1"]);
+  });
+  it("falls back to list order when nothing matches and counts agree", () => {
+    expect(matchApproachIds(["A", "B"], known)).toEqual(["n_a1", "n_b2"]);
+  });
+  it("leaves unknown ids undefined and never maps two results to one option", () => {
+    expect(matchApproachIds(["n_a1", "n_a1", "zzz"], known)).toEqual(["n_a1", undefined, undefined]);
+  });
+});
+
+describe("citedSources", () => {
+  const src = (n: number) => ({ title: `t${n}`, url: `https://site${n}.com/page` });
+  it("keeps only sources the findings point at, deduped, in cited order", () => {
+    const comp = { kind: "competition", at: "", model: "", summary: "", ahrefs: false, notes: [], sources: [src(0), src(1), src(2), src(3)],
+      competitors: [{ name: "A", kind: "direct", what: "", angle: "", sources: [2, 0] }, { name: "B", kind: "nothing", what: "", angle: "", sources: [2] }] } as unknown as ResearchResult;
+    const app = { kind: "approaches", at: "", model: "", summary: "", ahrefs: false, notes: [], sources: [src(2), src(5)],
+      approaches: [{ optionId: "x", customer: "", pragmatic: "", growth: "", money: "", lookalikes: [], keywords: [], sources: [0, 1, 9] }] } as unknown as ResearchResult;
+    expect(citedSources([comp, undefined, app]).map((s) => s.url)).toEqual(["https://site2.com/page", "https://site0.com/page", "https://site5.com/page"]);
   });
 });

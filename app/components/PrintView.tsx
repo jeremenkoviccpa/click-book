@@ -4,7 +4,7 @@ import Link from "next/link";
 import { assembleHypothesis } from "@/lib/hypothesis";
 import { OPTION_COLORS, optionLetter, SCORECARD } from "@/lib/method";
 import { advantage, approaches, competitors, firstPick, gorilla, lensWins, noteText, pickedNotes, scaleById } from "@/lib/sprint";
-import { statsLine } from "@/lib/research";
+import { citedSources, statsLine } from "@/lib/research";
 import { TEST_PLAN_FIELDS } from "@/lib/testplan";
 import { DiffQuad } from "./StepBody";
 import { Quad } from "./Quad";
@@ -128,6 +128,7 @@ export function PrintView({ id }: { id: string }) {
             <section>
               <h2>Competition on the web</h2>
               <p className="small">{s.research.competition.summary}</p>
+              <p className="small muted">What the research found, for context. The competitors the Decider picked are under The Basics.</p>
               <ul className="small research-print">
                 {s.research.competition.competitors.map((c) => (
                   <li key={c.name}><b>{c.name}</b> ({c.kind}): {c.angle}{c.stats && !c.stats.error ? ` · ${statsLine(c.stats)}` : ""}</li>
@@ -143,7 +144,7 @@ export function PrintView({ id }: { id: string }) {
           )}
           {(s.research?.competition || s.research?.approaches) && (
             <footer className="small muted">
-              Sources: {[...new Map([...(s.research?.competition?.sources ?? []), ...(s.research?.approaches?.sources ?? [])].map((x) => [x.url, x])).values()].slice(0, 12).map((x) => x.url.replace(/^https?:\/\/(www\.)?/, "").slice(0, 60)).join(" · ")}
+              Sources cited: {citedSources([s.research?.competition, s.research?.approaches]).slice(0, 16).map((x) => x.url.replace(/^https?:\/\/(www\.)?/, "").slice(0, 60)).join(" · ") || "none"}
             </footer>
           )}
         </article>

@@ -2,7 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod/v4";
 import { ahrefsEnabled, keywordStats, siteStats } from "@/lib/ahrefs";
-import { collectSources, domainOf, researchNotes, sourceList, toIndexes, type ResearchBlock, type ResearchRequest } from "@/lib/research";
+import { collectSources, domainOf, matchApproachIds, researchNotes, sourceList, toIndexes, type ResearchBlock, type ResearchRequest } from "@/lib/research";
 import type { ApproachEvidence, CompetitorFinding, ResearchResult } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -165,12 +165,16 @@ export async function POST(req: Request) {
     } else {
       notes.push("Add AHREFS_API_KEY to show monthly search volume for each approach.");
     }
+    const resolved = matchApproachIds(out.approaches.map((a) => a.optionId), body.approaches ?? []);
+    const unmatched = out.approaches.filter((_, i) => !resolved[i]).map((a) => a.optionId);
+    if (unmatched.length) notes.push(`Couldn't match ${unmatched.length} researched approach(es) to the list: ${unmatched.join(", ")}.`);
     const approaches: ApproachEvidence[] = out.approaches
-      .filter((a) => ids.has(a.optionId))
-      .map((a) => {
+      .map((a, i) => ({ a, id: resolved[i] }))
+      .filter((x): x is { a: (typeof out.approaches)[number]; id: string } => !!x.id && ids.has(x.id))
+      .map(({ a, id }) => {
         const phrases = new Set(a.searchPhrases.map((p) => p.trim().toLowerCase()));
         return {
-          optionId: a.optionId,
+          optionId: id,
           customer: a.customer,
           pragmatic: a.pragmatic,
           growth: a.growth,

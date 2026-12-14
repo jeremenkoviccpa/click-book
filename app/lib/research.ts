@@ -143,3 +143,47 @@ export function researchDigest(r?: Partial<Record<ResearchResult["kind"], Resear
   }
   return lines.join("\n");
 }
+
+/**
+ * Maps the ids the model returned for researched approaches back to our option ids.
+ * Models sometimes wrap the id in brackets, add spaces, or return the approach text;
+ * an exact-match filter then drops every approach without a word. Falls back to list
+ * order when the counts match and nothing else matched. Returns undefined where unknown.
+ */
+export function matchApproachIds(returned: string[], known: { id: string; text: string }[]): (string | undefined)[] {
+  const norm = (x: string) => x.trim().replace(/^\[|\]$/g, "").trim().toLowerCase();
+  const byId = new Map(known.map((k) => [norm(k.id), k.id]));
+  const byText = new Map(known.map((k) => [norm(k.text), k.id]));
+  const out = returned.map((r) => {
+    const n = norm(r);
+    return byId.get(n) ?? byText.get(n) ?? known.find((k) => n.includes(norm(k.id)))?.id;
+  });
+  const used = new Set(out.filter(Boolean));
+  if (returned.length === known.length && used.size === 0) return known.map((k) => k.id);
+  // Don't map two results to the same option.
+  const seen = new Set<string>();
+  return out.map((id) => (id && !seen.has(id) ? (seen.add(id), id) : undefined));
+}
+
+/**
+ * Only the sources the structured findings point at (competitors' and approaches' source
+ * numbers), in first-cited order, without duplicate URLs. The raw list also holds every
+ * page a search happened to return, which reads as noise on a one-pager.
+ */
+export function citedSources(results: Array<ResearchResult | undefined>): Source[] {
+  const out: Source[] = [];
+  const keys = new Set<string>();
+  for (const r of results) {
+    if (!r) continue;
+    const idx = [...(r.competitors ?? []), ...(r.approaches ?? [])].flatMap((x) => x.sources);
+    for (const i of idx) {
+      const s = r.sources[i];
+      if (!s) continue;
+      const k = normalizeUrl(s.url);
+      if (keys.has(k)) continue;
+      keys.add(k);
+      out.push(s);
+    }
+  }
+  return out;
+}
