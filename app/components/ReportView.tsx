@@ -6,7 +6,7 @@ import { useRef, type ReactNode } from "react";
 import { deciderName, firstSentence, isLocked } from "@/lib/locked";
 import { OPTION_COLORS, SCORECARD } from "@/lib/method";
 import {
-  approachName, approachRest, basics, betMisses, decidedLine, hypothesisSentence, lead, lensCharts, lensDecided, lensWhat, nextSteps, numberedSteps,
+  approachName, approachRest, basics, betMisses, decidedLine, hypothesisSentence, lead, lensCharts, lensDecided, lensWhat, nextSteps, numberedSteps, plainReasons,
   PAGE_INTROS, pageOneProblems, plainVerdict, scalePicks, winBars, type ReportPageKey,
 } from "@/lib/report";
 import { approaches, competitors, pickedNotes } from "@/lib/sprint";
@@ -289,7 +289,7 @@ export function ReportView({ id }: { id: string }) {
         </div>
         <div>
           <h2>Why</h2>
-          {s.decisionNote ? <Bullets text={s.decisionNote} /> : <p>{verdict.why}</p>}
+          {s.decisionNote ? <ul>{plainReasons(s.decisionNote).map((b, i) => <li key={i}>{b}</li>)}</ul> : <p>{verdict.why}</p>}
           <h2>How sure we are</h2>
           <div className="rp-score">
             {SCORECARD.map((q) => {

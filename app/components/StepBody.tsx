@@ -762,6 +762,11 @@ function FirstTest({ sprint, update }: P) {
       {note && <div className="muted small">{note}</div>}
       {!plan && sprint.loops && <div className="card"><div className="muted small">Earlier notes</div><pre className="pre">{sprint.loops}</pre></div>}
       {plan && (
+        <label className="small">Who runs the test sessions (shares prep and follow-up with {sprint.setup.decider || "the Decider"})
+          <input value={sprint.setup.testLead ?? ""} placeholder={sprint.setup.decider || "Name"} onChange={(e) => update((d) => { d.setup.testLead = e.target.value; })} />
+        </label>
+      )}
+      {plan && (
         <div className="testplan">
           {TEST_PLAN_FIELDS.map((f) => (
             <label key={f.key}>{f.label}

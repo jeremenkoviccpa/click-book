@@ -9,7 +9,7 @@ import { SCORECARD } from "./method";
 import { advantage, approaches, competitors, firstPick, gorilla, lensWins, noteText, pickedNotes, scaleById } from "./sprint";
 import { plainLines, sprintTerms } from "./summary";
 import { riskiestAssumption, weakestParts } from "./testplan";
-import { missedLenses } from "./verdict";
+import { missedLenses, toBullets } from "./verdict";
 import { chartFlags, diffPoints } from "./chart";
 import type { Lens, Note, Scale, Sprint } from "./types";
 
@@ -141,9 +141,41 @@ function dateRange(start: Date, from: number, to?: number): string {
   return `${dayLabel(a)} – ${dayLabel(addWorkdays(start, to))}`;
 }
 
-/** Who runs the test: the facilitator if there is one, else the Decider (solo runs). */
+/** Who runs the test: the named test lead, else the facilitator, else the Decider (solo runs). */
 export function testOwner(s: Sprint): string {
-  return s.participants.find((p) => p.role === "facilitator")?.name || deciderName(s);
+  return s.setup.testLead?.trim() || s.participants.find((p) => p.role === "facilitator")?.name || deciderName(s);
+}
+
+/** "Nick + Nemanja"; one name when both are the same person. */
+export function jointOwner(s: Sprint): string {
+  const names = [deciderName(s), testOwner(s)];
+  return names[0] === names[1] ? names[0] : names.join(" + ");
+}
+
+/** What kind of step it is decides who owns it. */
+export function stepKind(text: string): "decide" | "run" | "shared" {
+  if (/\b(decide|score|review)\b/i.test(text)) return "decide";
+  if (/\b(run|hold|do)\b.*\bsessions?\b|\binterviews?\b/i.test(text)) return "run";
+  return "shared";
+}
+
+const sentences = (t: string) => clean(t).split(/(?<=[.!?])\s+/).filter(Boolean);
+
+/**
+ * A step may carry its reason ("…, since the 71% open rate…"). A figure in that reason must be
+ * explained from where the sprint got it: the reason is swapped for the setup sentence that holds
+ * the same figures. A figure we can't trace is dropped with its reason, never shown bare.
+ */
+export function explainFigures(s: Sprint, text: string): { text: string; why?: string } {
+  const m = clean(text).match(/^(.*?),\s+(?:since|because)\s+(.+)$/i);
+  if (!m) return { text };
+  const figures = m[2].match(/\d+(?:[.,]\d+)?%/g);
+  if (!figures) return { text };
+  const source = sentences(s.setup.context).find((x) => figures.every((f) => x.includes(f)));
+  return {
+    text: endDot(m[1]),
+    why: source ? `Why, from the app today: ${lowerStart(source.replace(/\s+yet(?=[.!?]$)/, ""))}` : undefined,
+  };
 }
 
 /** The step's sentence for "Pass: …" / "Fail: …" in the after-the-test text. */
@@ -167,13 +199,13 @@ const BUILT_IN_SCHEDULE: ScheduleItem[] = [
 export function nextSteps(s: Sprint, start = new Date(s.updatedAt)): NextStep[] {
   const tp = s.testPlan;
   if (!tp) return [];
-  const runner = testOwner(s);
-  const decider = deciderName(s);
+  const owners = { decide: deciderName(s), run: testOwner(s), shared: jointOwner(s) };
   const parsed = parseSchedule(tp.schedule);
   const items = (parsed.length >= 2 ? parsed : BUILT_IN_SCHEDULE).slice(0, 4);
   const pass = clean(plainLines(s).find((l) => l.key === "pass")?.text ?? outcome(tp.signal, "pass"));
   const steps: NextStep[] = items.map((it) => {
-    const decides = /\b(decide|score|review)\b/i.test(it.text);
+    const kind = stepKind(it.text);
+    const decides = kind === "decide";
     let detail: string | undefined;
     if (decides && pass) detail = `It passes if ${pass.replace(/^./, (c) => c.toLowerCase())}`;
     else if (/\brecruit|book|find\b/i.test(it.text)) detail = `Who: ${lowerStart(firstSentence(tp.recruit))}`;
@@ -182,7 +214,7 @@ export function nextSteps(s: Sprint, start = new Date(s.updatedAt)): NextStep[] 
     return {
       what: endDot(it.text),
       detail: detail ? endDot(detail) : undefined,
-      owner: decides ? decider : runner,
+      owner: owners[kind],
       from: it.from,
       to: it.to,
       date: dateRange(start, it.from, it.to),
@@ -192,10 +224,12 @@ export function nextSteps(s: Sprint, start = new Date(s.updatedAt)): NextStep[] 
   if (after) {
     const last = Math.max(...items.map((i) => i.to ?? i.from));
     const fail = outcome(tp.next, "fail");
+    const { text, why } = explainFigures(s, after);
+    const detail = [why && endDot(why), fail && `If it fails: ${fail.replace(/^./, (c) => c.toLowerCase())}`].filter(Boolean).join(" ");
     steps.push({
-      what: `If it passes: ${after.replace(/^./, (c) => c.toLowerCase())}`,
-      detail: fail ? `If it fails: ${fail.replace(/^./, (c) => c.toLowerCase())}` : undefined,
-      owner: decider,
+      what: `If it passes: ${text.replace(/^./, (c) => c.toLowerCase())}`,
+      detail: detail || undefined,
+      owner: owners.shared,
       from: last + 1,
       date: `From ${dayLabel(addWorkdays(start, last + 1))}`,
     });
@@ -388,9 +422,22 @@ export function lensDecided(s: Sprint, l: LensChart): string {
   return `${w.length ? `Top right: ${listJoin(w)}.` : "Nothing lands in the top right."}${betLine}`;
 }
 
+/** "an engineer", "a customer advocate", "a user". */
+export function withArticle(noun: string): string {
+  return `${/^[aeio]|^u(?!s|ni|ti)|^hour|^honest/i.test(noun) ? "an" : "a"} ${noun}`;
+}
+
+/**
+ * The Decider's reasons as plain bullets: asides in brackets come out, so each bullet reads as
+ * one straight sentence.
+ */
+export function plainReasons(text: string): string[] {
+  return toBullets(text).map((b) => b.replace(/\s*\([^)]*\)/g, "").replace(/\s+([,.;:])/g, "$1").replace(/\s{2,}/g, " ").trim());
+}
+
 export function lensWhat(l: LensChart): string {
   if (l.day1) return `Our differentiation chart as a lens: does each approach deliver “${l.x.high}” and “${l.y.high}”?`;
-  const who = l.rival ? `Through the eyes of a ${l.rival.replace(/^./, (c) => c.toLowerCase())}: ` : "From the Decider's own criteria: ";
+  const who = l.rival ? `Through the eyes of ${withArticle(l.rival.replace(/^./, (c) => c.toLowerCase()))}: ` : "From the Decider's own criteria: ";
   return `${who}${l.x.high.replace(/^./, (c) => c.toLowerCase())}, and ${l.y.high.replace(/^./, (c) => c.toLowerCase())}?`;
 }
 

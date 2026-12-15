@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   addWorkdays, approachName, approachRest, dayLabel, decidedLine, lensCharts, nextSteps, numberedSteps,
-  PAGE_INTROS, pageOneProblems, parseSchedule, plainVerdict, winBars,
+  lensWhat, PAGE_INTROS, pageOneProblems, parseSchedule, plainReasons, plainVerdict, winBars, withArticle,
 } from "@/lib/report";
 import { labelClashes, layoutLabels, wrapText, type LabelItem } from "@/lib/labels";
 import { newSprint, uid } from "@/lib/sprint";
@@ -61,12 +61,34 @@ describe("page 1: summary and next steps", () => {
     expect(steps[3].what).toMatch(/^If it passes: run a two-week return test/);
   });
 
-  it("gives the facilitator the hands-on steps and the Decider the decision", () => {
+  it("splits owners by role: prep and follow-up shared, sessions to the test lead, the call to the Decider", () => {
+    const { s } = finished();
+    s.setup.testLead = "Ana";
+    expect(nextSteps(s).map((x) => x.owner)).toEqual(["Nick + Ana", "Ana", "Nick", "Nick + Ana"]);
+  });
+
+  it("uses the facilitator as test lead in team mode", () => {
     const { s } = finished();
     s.participants = [{ id: "p1", name: "Nick", role: "decider" }, { id: "p2", name: "Ana", role: "facilitator" }];
-    const steps = nextSteps(s);
-    expect(steps[0].owner).toBe("Ana");
-    expect(steps[2].owner).toBe("Nick");
+    expect(nextSteps(s)[1].owner).toBe("Ana");
+  });
+
+  it("explains a figure from the setup sentence it came from", () => {
+    const { s } = finished();
+    s.setup.context = "Live in three cities. People who open the app engage (71% open a place) but few come back the next week yet.";
+    s.testPlan!.next = "Pass: run a return test with Tonight's pick, since the 71% open rate with weak return visits is the next gap. Fail: stop.";
+    const last = nextSteps(s)[3];
+    expect(last.what).toBe("If it passes: run a return test with Tonight's pick.");
+    expect(last.detail).toBe("Why, from the app today: people who open the app engage (71% open a place) but few come back the next week. If it fails: stop.");
+  });
+
+  it("drops a figure it can't trace instead of showing it bare", () => {
+    const { s } = finished();
+    s.setup.context = "";
+    s.testPlan!.next = "Pass: run a return test, since the 71% open rate is the next gap.";
+    const last = nextSteps(s)[3];
+    expect(last.what).toBe("If it passes: run a return test.");
+    expect(`${last.what} ${last.detail ?? ""}`).not.toMatch(/71%/);
   });
 
   it("uses no method words, also with the built-in test plan", () => {
@@ -140,6 +162,21 @@ describe("exercise pages", () => {
     expect(ls.length).toBe(5);
     expect(ls[4]).toMatchObject({ day1: true, name: "Day 1 chart", x: { low: "Slow", high: "Fast" } });
     expect(winBars(s)[0]).toMatchObject({ wins: 3, of: 5 });
+  });
+});
+
+describe("plain wording", () => {
+  it("picks a or an", () => {
+    expect(withArticle("engineer who wants to ship")).toBe("an engineer who wants to ship");
+    expect(withArticle("customer advocate")).toBe("a customer advocate");
+    expect(withArticle("user")).toBe("a user");
+    expect(lensWhat(lensCharts(finished().s)[1])).toMatch(/^Through the eyes of an engineer/);
+  });
+
+  it("takes bracketed asides out of the Decider's reasons", () => {
+    expect(plainReasons("GeoTok is the closest rival (it also needs more than one post), so we win on counts.")).toEqual([
+      "GeoTok is the closest rival, so we win on counts.",
+    ]);
   });
 });
 

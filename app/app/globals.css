@@ -378,7 +378,7 @@ span.mini { display: inline-block; padding: 2px 7px; font-size: 12px; border-rad
 .rp-steps td { border-bottom: 1px solid var(--line); padding: 6px 8px; vertical-align: top; }
 .rp-steps td .muted { font-size: 12.5px; margin-top: 1px; }
 .rp-steps .num { font-weight: 700; color: var(--accent); width: 24px; }
-.rp-steps .owner { width: 90px; font-weight: 600; }
+.rp-steps .owner { width: 150px; font-weight: 600; white-space: nowrap; }
 .rp-steps .when { width: 170px; white-space: nowrap; }
 
 /* charts */

@@ -242,6 +242,8 @@ export interface Sprint {
      * rewrite, and every later step builds on them.
      */
     locked?: Partial<Record<LockedField, string>>;
+    /** Who runs the first test's sessions day to day. Shares prep and follow-up with the Decider. */
+    testLead?: string;
     /** Who actually made the picks when the Decider wasn't in the room, e.g. "Claude as a stand-in, for review". */
     standIn?: string;
   };
