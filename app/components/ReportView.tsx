@@ -6,6 +6,7 @@ import { useRef, type ReactNode } from "react";
 import { deciderName, firstSentence, isLocked } from "@/lib/locked";
 import { OPTION_COLORS, OPTION_TAGS, optionLetter, SCORECARD } from "@/lib/method";
 import { strengthLabels } from "@/lib/strengths";
+import { assembleHypothesis } from "@/lib/hypothesis";
 import { storyFor } from "@/lib/story";
 import { Storyboard } from "./Storyboard";
 import {
@@ -24,13 +25,13 @@ const US = "#e4572e";
 const RIVALS = ["#1d1b18", "#2e86ab", "#4c9f38", "#a23b72", "#f18f01", "#6a4c93", "#3d5a80", "#8d99ae"];
 
 function Page({ n, total, s, intro, decided, status, children, className = "" }: {
-  n: number; total: number; s: Sprint; intro?: { title: string; what: string }; decided?: string; status?: { decided: boolean; text: string }; children: ReactNode; className?: string;
+  n: number; total: number; s: Sprint; intro?: { title: string; what: string }; decided?: string; status?: { state: string; text: string }; children: ReactNode; className?: string;
 }) {
   return (
     <section className={`rp-page ${className}`}>
       {intro && (
         <header className="rp-head">
-          <div className="rp-eyebrow">{s.setup.project} · Sprint report{status && <span className={`rp-status ${status.decided ? "done" : "wait"}`}>{status.text}</span>}</div>
+          <div className="rp-eyebrow">{s.setup.project} · Sprint report{status && <span className={`rp-status ${status.state}`}>{status.text}</span>}</div>
           <h1>{intro.title}</h1>
           <dl className="rp-lines">
             <dt>What it is</dt><dd>{intro.what}</dd>
@@ -109,6 +110,7 @@ export function ReportView({ id }: { id: string }) {
   const verdict = Object.fromEntries(verdictLines(s).map((l) => [l.key, l.text]));
   const misses = betMisses(s);
   const h = hypothesisSentence(s);
+  const hy = assembleHypothesis(s);
   const tp = s.testPlan;
   const date = new Date(s.updatedAt).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" });
   const decider = deciderName(s);
@@ -245,18 +247,18 @@ export function ReportView({ id }: { id: string }) {
   add("approaches", (n, t) => (
     <Page n={n} total={t} s={s} {...key("approaches")}>
       <ol className="rp-approaches">
-        {all.map((o) => {
+        {all.map((o, i) => {
           const kept = opts.some((x) => x.id === o.id);
           const why = s.summaries[o.id]?.why;
           return (
             <li key={o.id} className={kept ? "" : "dropped"}>
               <i style={{ background: kept ? color(o.id) : "#c9c0b0" }} />
               <div>
-                <b>{approachName(o.text)}</b>
+                <b>{optionLetter(i)} · {approachName(o.text)}</b>
                 {o.id === s.topBet && <span className="rp-tag bet">Top bet</span>}
                 {o.id === s.backup && <span className="rp-tag backup">Backup</span>}
                 {!kept && <span className="rp-tag">Dropped</span>}
-                <div>{why ? firstSentence(why) : approachRest(o.text)}</div>
+                <div>{!kept && o.dropReason ? `Why not: ${o.dropReason}` : why ? firstSentence(why) : approachRest(o.text)}</div>
               </div>
             </li>
           );
@@ -266,12 +268,14 @@ export function ReportView({ id }: { id: string }) {
   ));
 
   // 7b. One page per approach: title, why, storyboard, strengths
-  opts.forEach((o, i) => {
+  opts.forEach((o) => {
+    // Letters follow the full list of approaches, so a dropped one keeps its gap (A–F, H).
+    const letter = optionLetter(s.boards.options.notes.findIndex((x) => x.id === o.id));
     const sm = s.summaries[o.id];
     const labels = strengthLabels(s, o.id);
-    add(`approach-${optionLetter(i)}`, (n, t) => (
+    add(`approach-${letter}`, (n, t) => (
       <Page n={n} total={t} s={s} className="rp-onepager"
-        intro={{ title: `Approach ${optionLetter(i)}: ${approachName(o.text)}`, what: approachRest(o.text).charAt(0).toUpperCase() + approachRest(o.text).slice(1) }}
+        intro={{ title: `Approach ${letter}: ${approachName(o.text)}`, what: approachRest(o.text).charAt(0).toUpperCase() + approachRest(o.text).slice(1) }}
         decided={sm?.why ? firstSentence(sm.why) : undefined} status={pageStatus(s, "approaches")}>
         <Storyboard panels={storyFor(s, o.id)} doodle={sm?.doodle} height={330} />
         <div className="rp-strengths">
@@ -289,7 +293,7 @@ export function ReportView({ id }: { id: string }) {
     add(`lens-${l.id}`, (n, t) => (
       <Page n={n} total={t} s={s} className="rp-chartpage"
         intro={{ title: `${PAGE_INTROS.lenses.title} ${i + 1} of ${lenses.length}: ${l.name}`, what: i === 0 ? `${PAGE_INTROS.lenses.what} ${lensWhat(l)}` : lensWhat(l) }}
-        decided={lensDecided(s, l)} status={l.custom ? pageStatus(s, "lenses") : undefined}>
+        decided={lensDecided(s, l)} status={pageStatus(s, "lenses")}>
         <ReportQuad xLow={l.x.low} xHigh={l.x.high} yLow={l.y.low} yHigh={l.y.high} height={strengthLine ? 520 : 560}
           points={opts.map((o) => ({ id: o.id, label: approachName(o.text), x: l.positions[o.id]?.x ?? 50, y: l.positions[o.id]?.y ?? 50, color: color(o.id), strong: o.id === s.topBet }))} />
         {strengthLine && (
@@ -323,13 +327,7 @@ export function ReportView({ id }: { id: string }) {
         <div>
           <h2>Why</h2>
           {s.decisionNote ? <ul>{plainReasons(s.decisionNote).map((b, i) => <li key={i}>{b}</li>)}</ul> : <p>{verdict.why}</p>}
-          <h2>How sure we are</h2>
-          <div className="rp-score">
-            {SCORECARD.map((q) => {
-              const a = s.hypothesis.scorecard[q.id];
-              return <span key={q.id} className={a ?? "unset"}>{q.q} <b>{a === "not-yet" ? "Not yet" : a === "yes" ? "Yes" : a === "maybe" ? "Maybe" : "?"}</b></span>;
-            })}
-          </div>
+
         </div>
       </div>
     </Page>
@@ -338,7 +336,19 @@ export function ReportView({ id }: { id: string }) {
   // 10. Founding Hypothesis
   add("hypothesis", (n, t) => (
     <Page n={n} total={t} s={s} {...key("hypothesis")} className="rp-hypo">
-      <blockquote>{h.sentence}</blockquote>
+      {hy.proposed ? (
+        <>
+          <blockquote>{hy.proposed}</blockquote>
+          <p className="rp-note">Short wording drafted for {decider} to confirm. In {decider}’s own words: “{h.sentence}”</p>
+        </>
+      ) : <blockquote>{h.sentence}</blockquote>}
+      <h2>How sure we are</h2>
+      <div className="rp-score">
+        {SCORECARD.map((q) => {
+          const a = s.hypothesis.scorecard[q.id];
+          return <span key={q.id} className={a ?? "unset"}>{q.q} <b>{a === "not-yet" ? "Not yet" : a === "yes" ? "Yes" : a === "maybe" ? "Maybe" : "?"}</b></span>;
+        })}
+      </div>
     </Page>
   ));
 
@@ -366,6 +376,20 @@ export function ReportView({ id }: { id: string }) {
             <ul className="rp-sched">{steps.map((st, i) => <li key={i}><b>{st.date}</b> {st.what} <span className="muted">({ownerFor(s, i, st.owner)})</span></li>)}</ul>
           </div>
         </div>
+      </Page>
+    ));
+
+  // Last: what the Decider still has to confirm, when answers were drafted for them.
+  const confirm = s.toConfirm?.filter((x) => x.trim()) ?? [];
+  if (confirm.length || hy.proposed)
+    add("confirm", (n, t) => (
+      <Page n={n} total={t} s={s} className="rp-confirm"
+        intro={{ title: `What ${decider} needs to confirm`, what: `These answers were drafted for ${decider}. Nothing here counts as decided until ${decider} confirms it.` }}>
+        <ol className="rp-confirm-list">
+          {confirm.map((c, i) => <li key={i}>{c}</li>)}
+          {hy.proposed && <li>The short wording of the customer and problem in the hypothesis, which shortens {decider}’s own words.</li>}
+        </ol>
+        <p className="rp-note">To reply: tick on the PDF and send a photo{s.setup.replyChannel ? `, reply in ${s.setup.replyChannel}` : ""}, or book a 45-minute call.</p>
       </Page>
     ));
 

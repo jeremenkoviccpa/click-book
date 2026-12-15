@@ -129,13 +129,34 @@ export function verdictDigest(s: Sprint): string {
  * Long text as short bullets for the detail pages: numbered steps and sentences become their
  * own bullets, so no block runs past a few lines.
  */
+/** Sentences, without breaking after an abbreviation ("incl.") or inside brackets. */
+function splitSentences(x: string): string[] {
+  const out: string[] = [];
+  let rest = x;
+  for (;;) {
+    const head = firstSentence(rest);
+    if (head.length >= rest.length) break;
+    const tail = rest.slice(head.length).trim();
+    // Only split where the next sentence starts like one.
+    if (!/^["'“(]?[A-Z0-9$]/.test(tail)) {
+      const more = splitSentences(tail);
+      out.push(`${head} ${more[0] ?? ""}`.trim(), ...more.slice(1));
+      return out;
+    }
+    out.push(head);
+    rest = tail;
+  }
+  if (rest.trim()) out.push(rest.trim());
+  return out;
+}
+
 export function toBullets(text: string): string[] {
   const t = clean(text);
   if (!t) return [];
   // A step number starts a bullet only at the start or right after a sentence ends ("3 of 5. Fail" is no step).
   const steps = t.split(/(?<=^|[.!?:])\s+(?=\d+\.\s)/).map((x) => x.replace(/^\d+\.\s+/, ""));
   return steps
-    .flatMap((x) => x.split(/(?<=[.!?])\s+(?=["'“(]?[A-Z0-9$])/))
+    .flatMap((x) => splitSentences(x))
     .map((x) => x.trim())
     .filter(Boolean);
 }

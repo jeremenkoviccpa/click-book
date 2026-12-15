@@ -159,8 +159,9 @@ export function ScaleStrips({ rows, entities, width = 1000 }: { rows: StripRow[]
             </text>
             <line x1={x0} y1={cy} x2={x1} y2={cy} className="rc-track" />
             <line x1={sx(50)} y1={cy - 10} x2={sx(50)} y2={cy + 10} className="rc-mid" />
-            {[...entities].sort((a, b) => Number(!!a.us) - Number(!!b.us)).map((e) => {
-              const v = r.scores[e.id] ?? 50;
+            {/* A competitor that was never scored on this scale is left off it, not guessed at 50. */}
+            {[...entities].filter((e) => r.scores[e.id] !== undefined).sort((a, b) => Number(!!a.us) - Number(!!b.us)).map((e) => {
+              const v = r.scores[e.id];
               const n = byScore.get(v) ?? 0;
               byScore.set(v, n + 1);
               const off = n === 0 ? 0 : (n % 2 ? -1 : 1) * Math.ceil(n / 2) * 11;

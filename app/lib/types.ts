@@ -53,6 +53,8 @@ export interface Note {
   authorId?: string;
   /** Team mode: participant id -> dots that person put on this note. */
   voters?: Record<string, number>;
+  /** Why this note was left out, shown on the report next to a dropped approach. */
+  dropReason?: string;
 }
 
 // ---------- Web research ----------
@@ -305,6 +307,8 @@ export interface Sprint {
     testLead?: string;
     /** Who actually made the picks when the Decider wasn't in the room, e.g. "Claude as a stand-in, for review". */
     standIn?: string;
+    /** Where the Decider replies besides the PDF, e.g. a chat tool. */
+    replyChannel?: string;
   };
   /** Team mode roster. Empty in solo mode. */
   participants: Participant[];
@@ -319,6 +323,10 @@ export interface Sprint {
   scaleVotesBy?: Record<string, string[]>;
   /** Strength labels per approach id (step 15). */
   strengths?: Record<string, Strength[]>;
+  /** Decision points answered by someone else for the Decider to confirm. Shown as "Drafted, <Decider> to confirm". */
+  drafted?: Partial<Record<DecisionKey, DecisionMark>>;
+  /** Short list of what the Decider still has to confirm, shown as the report's last page. */
+  toConfirm?: string[];
   /** Decision points the real Decider picked (from the review packet or live). Locked once set. */
   decided?: Partial<Record<DecisionKey, DecisionMark>>;
   /** A question for the Decider on a decision point, shown in the review packet. */

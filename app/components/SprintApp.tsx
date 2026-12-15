@@ -1,5 +1,6 @@
 "use client";
 
+import { stepStatus } from "@/lib/decider";
 import { stepGate } from "@/lib/gates";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -109,7 +110,7 @@ export function SprintApp({ id }: { id: string }) {
           <div className="crumbs">
             {PHASES[step.phase].day} · {step.optional ? `Step ${step.n} (optional)` : `Step ${step.n} of ${LAST_CORE_STEP} · ${timeLabel(step)}`} · Output: {step.output}
           </div>
-          <h1>{step.title}</h1>
+          <h1>{step.title}{(() => { const st = stepStatus(sprint, step.key); return st && <span className={`step-status ${st.state}`}>{st.text}</span>; })()}</h1>
           <p className="explain">{step.explain}</p>
           {step.prompts.length > 0 && (
             <ul className="prompts">

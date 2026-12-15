@@ -89,6 +89,11 @@ export interface AssembledHypothesis {
   /** Overrides ignored because they change the meaning of locked Decider input. */
   rejected: HypothesisSlot[];
   sentence: string;
+  /**
+   * The sentence with the rejected rewordings in, for the Decider to accept or not. The sentence
+   * itself keeps the Decider's words; this is only ever shown as a proposal.
+   */
+  proposed?: string;
 }
 
 /** An override for a locked slot is used only if it's a light (grammar) edit of the Decider's words. */
@@ -152,7 +157,10 @@ export function assembleHypothesis(s: Sprint): AssembledHypothesis {
   const warnings = (Object.keys(short) as HypothesisSlot[])
     .map((k) => ({ slot: k, words: wordCount(short[k]) }))
     .filter((w) => w.words > SLOT_MAX_WORDS);
-  return { slots: short, longSlots, derived, missing, rejected, sentence, long: build(longSlots), warnings, words: wordCount(sentence) };
+  const proposed = rejected.length
+    ? build({ ...short, ...Object.fromEntries(rejected.map((k) => [k, stripEndPunct(s.hypothesis.overrides[k] ?? "")])) })
+    : undefined;
+  return { slots: short, longSlots, derived, missing, rejected, sentence, proposed, long: build(longSlots), warnings, words: wordCount(sentence) };
 }
 
 /** True when the sprint has approaches but no top bet: UI nudges the user to step 17. */

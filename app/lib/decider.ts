@@ -47,6 +47,7 @@ export interface DecisionPoint extends DecisionDef {
   proposals: Proposal[];
   questions: string[];
   decided: boolean;
+  drafted: boolean;
   /** Decided earlier by being set up front (customer and problem in the Decider's own words). */
   setUpFront?: string;
   /** Proposals can't be judged yet (the bet needs the lenses). */
@@ -90,7 +91,7 @@ export function decisionPoints(s: Sprint, which: Array<1 | 2> = [1, 2]): Decisio
       if (!s.lenses.some((l) => Object.keys(l.positions).length)) later = "Picked after the lenses run on the approaches you keep.";
     }
     const setUpFront = (d.key === "customer" || d.key === "problem") && isLocked(s, d.key) ? lockedText(s, d.key) : undefined;
-    return { ...d, proposals, questions: s.reviewQuestions?.[d.key] ?? [], decided: isDecided(s, d.key), setUpFront, later };
+    return { ...d, proposals, questions: s.reviewQuestions?.[d.key] ?? [], decided: isDecided(s, d.key), drafted: isDrafted(s, d.key), setUpFront, later };
   });
 }
 
@@ -128,6 +129,7 @@ export function applyDeciderPicks(s: Sprint, picks: Partial<Record<DecisionKey, 
   const applied: DecisionKey[] = [];
   const mark = (k: DecisionKey) => {
     s.decided = { ...(s.decided ?? {}), [k]: { by, at } };
+    if (s.drafted?.[k]) delete s.drafted[k];
     applied.push(k);
   };
   for (const [key, p] of Object.entries(picks) as Array<[DecisionKey, DeciderPick]>) {
@@ -183,11 +185,29 @@ export function isPicksFile(x: unknown): x is DeciderPicks {
   return !!x && typeof x === "object" && (x as DeciderPicks).kind === "click-decider-picks" && !!(x as DeciderPicks).picks;
 }
 
-/** "Decided by Nick" for points the Decider owns, "Proposed, waiting for Nick" for the rest. */
-export function statusLine(s: Sprint, keys: DecisionKey[]): { decided: boolean; text: string } {
+/** Answered for the Decider (drafted) but not confirmed by them yet. */
+export function isDrafted(s: Sprint, key: DecisionKey): boolean {
+  return !isDecided(s, key) && !!s.drafted?.[key];
+}
+
+export type DecisionState = "decided" | "drafted" | "proposed";
+
+/** Decided when the Decider made every call; drafted when the rest are drafted answers; else proposed. */
+export function decisionState(s: Sprint, keys: DecisionKey[]): DecisionState {
+  if (keys.length && keys.every((k) => isDecided(s, k))) return "decided";
+  if (keys.length && keys.every((k) => isDecided(s, k) || isDrafted(s, k))) return "drafted";
+  return "proposed";
+}
+
+export function stateText(s: Sprint, state: DecisionState): string {
   const name = deciderName(s);
-  const decided = keys.length > 0 && keys.every((k) => isDecided(s, k));
-  return { decided, text: decided ? `Decided by ${name}` : `Proposed, waiting for ${name}` };
+  return state === "decided" ? `Decided by ${name}` : state === "drafted" ? `Drafted, ${name} to confirm` : `Proposed, waiting for ${name}`;
+}
+
+/** "Decided by Ada" for points the Decider owns, "Drafted, Ada to confirm" for drafted answers, "Proposed, waiting for Ada" for the rest. */
+export function statusLine(s: Sprint, keys: DecisionKey[]): { decided: boolean; state: DecisionState; text: string } {
+  const state = decisionState(s, keys);
+  return { decided: state === "decided", state, text: stateText(s, state) };
 }
 
 /** Kept proposals for a point, for the report when nothing is decided yet. */
@@ -196,3 +216,19 @@ export const keptFor = (s: Sprint, key: DecisionKey): Note[] => {
   if (key === "competitors") return competitors(s);
   return d.board ? pickedNotes(s, d.board) : [];
 };
+
+/** The Decider's calls behind each step of the app, for the status chip on the step. */
+const STEP_DECISIONS: Record<string, DecisionKey[]> = {
+  customer: ["customer"], problem: ["problem"], advantages: ["advantages"], competition: ["competitors"],
+  pick: ["differentiators"], chart: ["differentiators"], principles: ["principles"], manifesto: ["principles"],
+  options: ["options"], summaries: ["options"], strengths: ["options"],
+  lenses: ["criteria"], customLenses: ["criteria"], decide: ["bet"], hypothesis: ["bet"], test: ["bet"],
+};
+
+/** Status for a step, or nothing when no Decider call sits behind it or nothing is set yet. */
+export function stepStatus(s: Sprint, stepKey: string): { state: DecisionState; text: string } | undefined {
+  const keys = STEP_DECISIONS[stepKey];
+  if (!keys) return undefined;
+  const state = decisionState(s, keys);
+  return state === "proposed" ? undefined : { state, text: stateText(s, state) };
+}

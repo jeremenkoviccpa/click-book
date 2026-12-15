@@ -178,14 +178,14 @@ export function ReviewView({ id }: { id: string }) {
           ))}
         </ol>
         <p className="muted">Day 2 approaches are different paths for the whole company, not features of today’s app. Each has a one-page sketch at the end of this packet.</p>
-        <p><b>Sending it back.</b> On the web page: tap your picks, then “Send my picks”. On paper: tick the boxes, write anything of your own on the lines, and send a photo. Or talk it through on a 45-minute call.</p>
+        <p><b>Sending it back.</b> Tick on the PDF and send a photo{s.setup.replyChannel ? `, reply in ${s.setup.replyChannel}` : ""}, or book a 45-minute call.</p>
       </div>
     </Sheet>
   ));
   for (const p of points)
     pages.push((n, t) => (
       <Sheet key={p.key} n={n} total={t} s={s} title={`${p.day === 1 ? "Day 1" : "Day 2"} · ${p.title}`} ask={p.ask}
-        status={p.decided ? undefined : p.later ? "After the lenses" : `Proposed, waiting for ${name}`}>
+        status={p.decided ? undefined : p.later ? "After the lenses" : p.drafted ? `Drafted, ${name} to confirm` : `Proposed, waiting for ${name}`}>
         <Point s={s} p={p} draft={draft[p.key]} set={setPick(p.key)} />
       </Sheet>
     ));

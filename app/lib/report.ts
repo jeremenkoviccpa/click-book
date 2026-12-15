@@ -11,7 +11,7 @@ import { plainLines, sprintTerms } from "./summary";
 import { riskiestAssumption, weakestParts } from "./testplan";
 import { missedLenses, toBullets } from "./verdict";
 import { chartFlags, diffPoints } from "./chart";
-import { DECISIONS, isDecided, statusLine } from "./decider";
+import { DECISIONS, decisionState, stateText, statusLine } from "./decider";
 import type { DecisionKey, Lens, Note, Scale, Sprint } from "./types";
 
 const clean = (t: string) => t.replace(/\s+/g, " ").trim();
@@ -104,6 +104,34 @@ export interface ScheduleItem {
   from: number;
   to?: number;
   text: string;
+  /** Calendar dates, when the plan names them ("Dec 16 to 18"). */
+  on?: { from: Date; to?: Date };
+  /** An owner named in the plan ("… (Lin)"). */
+  owner?: string;
+}
+
+const MONTH_RE = "(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*";
+
+/** "Dec 16 to 18: Build it (Lin). Dec 22: Decide (Ada)." → dated items with owners. */
+export function parseDatedSchedule(text: string, start: Date): ScheduleItem[] {
+  const parts = clean(text).split(/(?<=[.;])\s+(?=[A-Z][a-z]{2,8}\s+\d)/);
+  const re = new RegExp(`^${MONTH_RE}\\s+(\\d{1,2})(?:\\s*(?:to|–|—|-)\\s*(?:${MONTH_RE}\\s+)?(\\d{1,2}))?\\s*[:,.–—-]?\\s*(.+?)[.;]?$`, "i");
+  const out: ScheduleItem[] = [];
+  for (const part of parts) {
+    const m = part.match(re);
+    if (!m) continue;
+    const month = MONTHS.findIndex((x) => x.toLowerCase() === m[1].slice(0, 3).toLowerCase());
+    const month2 = m[3] ? MONTHS.findIndex((x) => x.toLowerCase() === m[3].slice(0, 3).toLowerCase()) : month;
+    const year = (mo: number) => start.getUTCFullYear() + (mo < start.getUTCMonth() ? 1 : 0);
+    const from = new Date(Date.UTC(year(month), month, Number(m[2])));
+    const to = m[4] ? new Date(Date.UTC(year(month2), month2, Number(m[4]))) : undefined;
+    let body = m[5].trim();
+    const own = body.match(/^(.*?)\s*\(([^()]{2,40})\)$/);
+    if (own) body = own[1];
+    const days = (d: Date) => Math.max(1, Math.round((d.getTime() - Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), start.getUTCDate())) / 86400000));
+    out.push({ from: days(from), to: to ? days(to) : undefined, text: cap(body), on: { from, to }, owner: own?.[2].trim() });
+  }
+  return out;
 }
 
 /** "Day 1 recruit… Days 2 to 4 run… Day 5: decide." → dated items. Text without day numbers gives nothing. */
@@ -201,7 +229,8 @@ export function nextSteps(s: Sprint, start = new Date(s.updatedAt)): NextStep[] 
   const tp = s.testPlan;
   if (!tp) return [];
   const owners = { decide: deciderName(s), run: testOwner(s), shared: jointOwner(s) };
-  const parsed = parseSchedule(tp.schedule);
+  const dated = parseDatedSchedule(tp.schedule, start);
+  const parsed = dated.length >= 2 ? dated : parseSchedule(tp.schedule);
   const items = (parsed.length >= 2 ? parsed : BUILT_IN_SCHEDULE).slice(0, 4);
   const pass = clean(plainLines(s).find((l) => l.key === "pass")?.text ?? outcome(tp.signal, "pass"));
   const steps: NextStep[] = items.map((it) => {
@@ -215,14 +244,15 @@ export function nextSteps(s: Sprint, start = new Date(s.updatedAt)): NextStep[] 
     return {
       what: endDot(it.text),
       detail: detail ? endDot(detail) : undefined,
-      owner: owners[kind],
+      owner: it.owner ?? owners[kind],
       from: it.from,
       to: it.to,
-      date: dateRange(start, it.from, it.to),
+      date: it.on ? (it.on.to ? `${dayLabel(it.on.from)} – ${dayLabel(it.on.to)}` : dayLabel(it.on.from)) : dateRange(start, it.from, it.to),
     };
   });
   const after = outcome(tp.next, "pass");
   if (after) {
+    const lastDated = items.filter((i) => i.on).map((i) => (i.on!.to ?? i.on!.from).getTime());
     const last = Math.max(...items.map((i) => i.to ?? i.from));
     const fail = outcome(tp.next, "fail");
     const { text, why } = explainFigures(s, after);
@@ -232,7 +262,7 @@ export function nextSteps(s: Sprint, start = new Date(s.updatedAt)): NextStep[] 
       detail: detail || undefined,
       owner: owners.shared,
       from: last + 1,
-      date: `From ${dayLabel(addWorkdays(start, last + 1))}`,
+      date: `From ${dayLabel(lastDated.length ? addWorkdays(new Date(Math.max(...lastDated)), 1) : addWorkdays(start, last + 1))}`,
     });
   }
   return steps.slice(0, 5).map((st) => ({ ...st, what: plainify(s, st.what), detail: st.detail && plainify(s, st.detail) }));
@@ -290,7 +320,7 @@ export function scalePicks(s: Sprint) {
 /** Our score minus the best competitor's on a scale. */
 export function lead(s: Sprint, sc: Scale): number {
   const us = sc.scores.us ?? 50;
-  const best = Math.max(...competitors(s).map((c) => sc.scores[c.id] ?? 50), 0);
+  const best = Math.max(...competitors(s).map((c) => sc.scores[c.id]).filter((v): v is number => v !== undefined), 0);
   return us - best;
 }
 
@@ -497,9 +527,10 @@ export function pageStatus(s: Sprint, key: ReportPageKey) {
 export function overallStatus(s: Sprint): string {
   const name = deciderName(s);
   const all = DECISIONS.map((d) => d.key);
-  const done = all.filter((k) => isDecided(s, k)).length;
-  if (done === all.length) return `Decided by ${name}`;
-  if (done === 0) return `Proposed, waiting for ${name}`;
+  const state = decisionState(s, all);
+  if (state !== "proposed") return stateText(s, state);
+  const done = all.filter((k) => decisionState(s, [k]) === "decided").length;
+  if (done === 0) return stateText(s, "proposed");
   return `${done} of ${all.length} calls decided by ${name}; the rest proposed, waiting for ${name}`;
 }
 

@@ -36,9 +36,19 @@ export function contentWords(text: string, withAsides = false): string[] {
 const sameWord = (a: string, b: string) => a === b || (a.length >= 4 && b.startsWith(a)) || (b.length >= 4 && a.startsWith(b));
 
 /** The first sentence, which is the statement itself; later sentences are commentary. */
+/** Abbreviations whose dot doesn't end a sentence. */
+const ABBREV = /\b(incl|e\.g|i\.e|vs|etc|approx|esp)\.$/i;
+
 export function firstSentence(text: string): string {
-  const m = text.trim().match(/^(.+?[.!?])(\s|$)/);
-  return (m ? m[1] : text).trim();
+  const t = text.trim();
+  const re = /[.!?](?=\s|$)/g;
+  for (let m = re.exec(t); m; m = re.exec(t)) {
+    const head = t.slice(0, m.index + 1);
+    // Skip a dot inside brackets or after an abbreviation ("TikTok search (incl. Must Eat)").
+    const open = (head.match(/\(/g) ?? []).length > (head.match(/\)/g) ?? []).length;
+    if (!open && !ABBREV.test(head)) return head;
+  }
+  return t;
 }
 
 /**

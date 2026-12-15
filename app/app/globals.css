@@ -510,3 +510,11 @@ span.mini { display: inline-block; padding: 2px 7px; font-size: 12px; border-rad
   .rv-own input, .rv-questions textarea { display: none; }
   .rv-props li.on { background: none; }
 }
+.rp-status.decided { background: var(--ink); color: #fff; }
+.rp-status.drafted { background: #e3f1f8; color: var(--blue); }
+.rp-status.proposed { background: #fff2d6; color: var(--warn); }
+.rp-confirm-list { font-size: 20px; line-height: 1.5; max-width: 1000px; }
+.rp-confirm-list li { margin-bottom: 10px; }
+.step-status { display: inline-block; margin-left: 8px; font-size: 12px; padding: 1px 7px; border-radius: 4px; }
+.step-status.drafted { background: #e3f1f8; color: var(--blue); }
+.step-status.decided { background: var(--ink); color: #fff; }

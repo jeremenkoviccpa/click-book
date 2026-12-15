@@ -286,3 +286,67 @@ describe("P1", () => {
     expect(ownerFor(s, 0, "Ada")).toBe("Ada + Lin");
   });
 });
+
+describe("drafted answers", () => {
+  it("shows Drafted, <Decider> to confirm until the Decider picks", async () => {
+    const { decisionState, stepStatus } = await import("@/lib/decider");
+    const s = sprint();
+    s.drafted = { options: { by: "facilitator", at: "2026-12-15" }, bet: { by: "facilitator", at: "2026-12-15" } };
+    expect(pageStatus(s, "approaches")?.text).toBe("Drafted, Ada to confirm");
+    expect(stepStatus(s, "options")?.text).toBe("Drafted, Ada to confirm");
+    expect(stepStatus(s, "advantages")).toBeUndefined();
+    expect(decisionState(s, ["options", "advantages"])).toBe("proposed");
+    applyDeciderPicks(s, { options: { ids: ["o1", "o2", "o3"] } });
+    expect(pageStatus(s, "approaches")?.text).toBe("Decided by Ada");
+    expect(s.drafted.options).toBeUndefined();
+  });
+  it("says Drafted on page 1 when every open call is drafted", () => {
+    const s = sprint();
+    s.drafted = Object.fromEntries(["customer", "problem", "advantages", "competitors", "differentiators", "principles", "options", "criteria", "bet"].map((k) => [k, { by: "x", at: "y" }]));
+    expect(overallStatus(s)).toBe("Drafted, Ada to confirm");
+  });
+  it("keeps the Decider's words in the sentence and offers a drafted rewording separately", () => {
+    const s = sprint();
+    s.setup.locked = { customer: "Parents cooking dinner on weeknights after work in small apartments" };
+    s.hypothesis.overrides.customer = "busy parents";
+    const h = assembleHypothesis(s);
+    expect(h.rejected).toEqual(["customer"]);
+    expect(h.sentence).toContain("parents cooking dinner on weeknights");
+    expect(h.proposed).toContain("If we help busy parents solve");
+  });
+});
+
+describe("dated schedules", () => {
+  it("reads calendar dates and named owners", async () => {
+    const { parseDatedSchedule, nextSteps } = await import("@/lib/report");
+    const text = "Dec 16 to 18: Build the link map (Lin). Dec 19 to 21: Run five sessions (Ada + Lin). Dec 22: Score and decide (Ada).";
+    const items = parseDatedSchedule(text, new Date("2026-12-15T10:00:00Z"));
+    expect(items.map((i) => [i.text, i.owner])).toEqual([["Build the link map", "Lin"], ["Run five sessions", "Ada + Lin"], ["Score and decide", "Ada"]]);
+    const s = sprint();
+    s.updatedAt = "2026-12-15T10:00:00Z";
+    s.testPlan = { source: "edited", assumption: "a", experiment: "b", versus: "c", recruit: "d", script: "e", signal: "f", schedule: text, next: "" };
+    const steps = nextSteps(s);
+    expect(steps.map((x) => [x.owner, x.date])).toEqual([
+      ["Lin", "Wed Dec 16 – Fri Dec 18"],
+      ["Ada + Lin", "Sat Dec 19 – Mon Dec 21"],
+      ["Ada", "Tue Dec 22"],
+    ]);
+  });
+});
+
+describe("first sentence", () => {
+  it("doesn't stop at an abbreviation or inside brackets", async () => {
+    const { firstSentence } = await import("@/lib/locked");
+    expect(firstSentence("TikTok search (incl. Must Eat in SF) plus Google Maps. Then more.")).toBe("TikTok search (incl. Must Eat in SF) plus Google Maps.");
+    expect(firstSentence("One. Two.")).toBe("One.");
+    expect(firstSentence("No dot at all")).toBe("No dot at all");
+  });
+});
+
+describe("bullets", () => {
+  it("keep an abbreviation inside its sentence", async () => {
+    const { toBullets } = await import("@/lib/verdict");
+    expect(toBullets("TikTok search (incl. Must Eat in SF) plus Google Maps, the way they do it today.")).toEqual(["TikTok search (incl. Must Eat in SF) plus Google Maps, the way they do it today."]);
+    expect(toBullets("One thing. Two things. 3. Three")).toEqual(["One thing.", "Two things.", "Three"]);
+  });
+});
