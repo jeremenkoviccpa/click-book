@@ -212,6 +212,12 @@ details summary { cursor: pointer; font-size: 12.5px; color: var(--muted); }
 .onepager h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.05em; margin: 0 0 6px; }
 .eyebrow { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--accent); font-weight: 700; }
 .meta { color: var(--muted); }
+.op-plain { margin: 10px 0 4px; padding: 10px 14px; border: 1px solid #e5ddd3; border-radius: 6px; background: #fff; }
+.op-plain ul { list-style: none; margin: 4px 0 0; padding: 0; }
+.op-plain li { font-size: 14px; line-height: 1.45; margin: 3px 0; }
+.op-plain b { font-weight: 600; }
+.set-by { color: var(--muted, #777); font-size: 0.9em; font-style: italic; }
+.card.locked { border-left: 4px solid var(--accent); }
 .op-hypo { margin: 10px 0; padding: 8px 12px; border-left: 4px solid var(--accent); background: #fdf6f2; }
 .op-hypo p { font-family: Georgia, serif; font-size: 17px; margin: 2px 0 0; line-height: 1.3; }
 .op-grid { display: grid; grid-template-columns: 1fr 260px 1.1fr; gap: 18px; }

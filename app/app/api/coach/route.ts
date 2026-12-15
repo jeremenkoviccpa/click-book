@@ -3,6 +3,7 @@ import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod/v4";
 import { builtInResponse, localPushback, type CoachRequest, type CoachResponse } from "@/lib/coach";
 import { getStep, stepByKey } from "@/lib/steps";
+import { sprintTerms } from "@/lib/summary";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -16,7 +17,8 @@ How you work:
 - You push back on vague answers. "Users" or "everyone" is not a customer. "Better UX" or "high quality" is not a differentiator. A missing app is not a problem. Slogans like "customer first" are not principles. "No competition" is a red flag.
 - Prefer plain, concrete language a customer would use. Keep every proposed answer to one short sentence.
 - Build on the decisions already made (given as context). Don't contradict them unless you're explicitly offering a contrarian view.
-- Write in your own words. Don't quote books.`;
+- Write in your own words. Don't quote books.
+- A customer or problem marked "set by the Decider" is fixed input. Use it exactly as written everywhere (rivals, test plans, recruiting, summaries). Never narrow it to a slice or segment, never swap in a different customer or problem, and never argue with it.`;
 
 const RivalSchema = z.object({
   rivals: z
@@ -59,6 +61,15 @@ const TestPlanSchema = z.object({
   next: z.string().describe("What to do after a pass, a mixed result and a fail"),
 });
 
+const PlainSchema = z.object({
+  build: z.string().describe("What we'd build first, in plain words a friend would understand, under 20 words"),
+  why: z.string().describe("Why that first, one short sentence under 20 words"),
+  test: z.string().describe("The first test: who tries what, against what, under 25 words"),
+  pass: z.string().describe("What people must do for it to count as a pass, under 25 words"),
+});
+
+const PLAIN_RULES = `Write for someone who never saw this workshop. Plain English, short sentences, no jargon. Never use these words: lens, lenses, wins, top bet, backup, 2x2, Decider, hypothesis, sprint, differentiator, manifesto, scorecard, gorilla, note-and-vote. No scores like "5 of 7". Don't restate who the customer is or the problem; those lines are written separately.`;
+
 const TAG_HINT: Record<string, string> = {
   advantages: "Give exactly one rival answer per tag: capability, insight, motivation.",
   competition: "Tag each as direct, substitute or nothing (doing nothing). Include at least one non-obvious alternative.",
@@ -73,6 +84,7 @@ export async function POST(req: Request) {
     return Response.json({ error: "bad json" }, { status: 400 });
   }
   const fallback = builtInResponse(body);
+  if (body.task === "rivals" && body.locked) return Response.json(fallback);
   if (!process.env.ANTHROPIC_API_KEY) return Response.json(fallback);
 
   const client = new Anthropic();
@@ -122,13 +134,29 @@ export async function POST(req: Request) {
             role: "user",
             content: `${ctx}
 
-The sprint is done. Plan the first test: one small, fast experiment (about a week) aimed at the riskiest part of the Founding Hypothesis, judged by the scorecard (answers of "not-yet" and "maybe" are the weak spots) and any research above. Use a realistic prototype or fake tested with about five real customers, side by side with the strongest alternative. Make recruiting concrete for this customer and market. Keep every field short and practical.`,
+The sprint is done. Plan the first test: one small, fast experiment (about a week) aimed at the riskiest part of the Founding Hypothesis, judged by the scorecard (answers of "not-yet" and "maybe" are the weak spots) and any research above. Use a realistic prototype or fake tested with about five real customers, side by side with the strongest alternative. Make recruiting concrete for this customer and market, and recruit the customer exactly as stated; if it was set by the Decider, screen for that customer and don't narrow it. Keep every field short and practical.`,
           },
         ],
         output_config: { format: zodOutputFormat(TestPlanSchema) },
       });
       if (r.stop_reason === "refusal" || !r.parsed_output) return Response.json(fallback);
       return Response.json({ source: "claude", rivals: [], pushback: [], testPlan: r.parsed_output } satisfies CoachResponse);
+    }
+
+    if (body.task === "plain") {
+      const ask = async (extra: string) =>
+        client.messages.parse({
+          model: MODEL,
+          max_tokens: 2000,
+          system: SYSTEM,
+          messages: [{ role: "user", content: `${ctx}\n\nSummarise what the team decided to build first, why, and the first test with its pass mark. ${PLAIN_RULES}${extra}` }],
+          output_config: { format: zodOutputFormat(PlainSchema) },
+        });
+      let r = await ask("");
+      const terms = (p?: z.infer<typeof PlainSchema> | null) => (p ? sprintTerms(Object.values(p).join(" ")) : []);
+      if (r.parsed_output && terms(r.parsed_output).length) r = await ask(`\nYour last draft used: ${terms(r.parsed_output).join(", ")}. Say it without those words.`);
+      if (r.stop_reason === "refusal" || !r.parsed_output || terms(r.parsed_output).length) return Response.json({ ...fallback, error: "Couldn't write it without workshop words; used the built-in summary" });
+      return Response.json({ source: "claude", rivals: [], pushback: [], plain: r.parsed_output } satisfies CoachResponse);
     }
 
     const step = stepByKey(body.board ?? "customer") ?? getStep(2);

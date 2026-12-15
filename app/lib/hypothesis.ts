@@ -1,3 +1,4 @@
+import { asSlot, isLightEdit, isLocked, lockedText } from "./locked";
 import { approaches, competitors, firstPick, noteText, scaleById } from "./sprint";
 import type { HypothesisSlot, Sprint } from "./types";
 
@@ -39,7 +40,15 @@ export interface AssembledHypothesis {
   /** Value derived from earlier steps, before overrides. */
   derived: Record<HypothesisSlot, string>;
   missing: HypothesisSlot[];
+  /** Overrides ignored because they change the meaning of locked Decider input. */
+  rejected: HypothesisSlot[];
   sentence: string;
+}
+
+/** An override for a locked slot is used only if it's a light (grammar) edit of the Decider's words. */
+export function overrideAllowed(s: Sprint, k: HypothesisSlot, value: string): boolean {
+  if ((k === "customer" || k === "problem") && isLocked(s, k)) return isLightEdit(lockedText(s, k), value);
+  return true;
 }
 
 export function deriveSlots(s: Sprint): Record<HypothesisSlot, string> {
@@ -49,9 +58,10 @@ export function deriveSlots(s: Sprint): Record<HypothesisSlot, string> {
     .map((x) => lowerFirst(x.right));
   // Fall back to the first kept approach only if the Decider has not picked a top bet.
   const approach = noteText(s, "options", s.topBet) || "";
+  const basic = (k: "customer" | "problem") => (isLocked(s, k) ? asSlot(lockedText(s, k)) : lowerFirst(stripEndPunct(firstPick(s, k))));
   return {
-    customer: lowerFirst(stripEndPunct(firstPick(s, "customer"))),
-    problem: lowerFirst(stripEndPunct(firstPick(s, "problem"))),
+    customer: basic("customer"),
+    problem: basic("problem"),
     approach: lowerFirst(stripEndPunct(approach)),
     competitors: joinList(competitors(s).map((c) => stripEndPunct(c.text))),
     differentiation: joinList(diffs),
@@ -61,16 +71,19 @@ export function deriveSlots(s: Sprint): Record<HypothesisSlot, string> {
 export function assembleHypothesis(s: Sprint): AssembledHypothesis {
   const derived = deriveSlots(s);
   const slots = { ...derived };
+  const rejected: HypothesisSlot[] = [];
   for (const k of Object.keys(slots) as HypothesisSlot[]) {
     const o = s.hypothesis.overrides[k];
-    if (o !== undefined && o.trim() !== "") slots[k] = stripEndPunct(o);
+    if (o === undefined || o.trim() === "") continue;
+    if (!overrideAllowed(s, k, o)) { rejected.push(k); continue; }
+    slots[k] = stripEndPunct(o);
   }
   const missing = (Object.keys(slots) as HypothesisSlot[]).filter((k) => !slots[k]);
   const f = (k: HypothesisSlot) => slots[k] || `[${SLOT_LABELS[k]}]`;
   const sentence =
     `If we help ${f("customer")} solve ${f("problem")} with ${f("approach")}, ` +
     `they will choose it over ${f("competitors")} because our solution is ${f("differentiation")}.`;
-  return { slots, derived, missing, sentence };
+  return { slots, derived, missing, rejected, sentence };
 }
 
 /** True when the sprint has approaches but no top bet: UI nudges the user to step 17. */

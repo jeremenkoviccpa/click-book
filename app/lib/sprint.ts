@@ -1,3 +1,4 @@
+import { isLocked, lockedText } from "./locked";
 import { CLASSIC_SCALES, DEFAULT_LENSES } from "./method";
 import { STEPS } from "./steps";
 import type { Board, BoardKey, Note, Sprint } from "./types";
@@ -52,7 +53,9 @@ export function pickedNotes(s: Sprint, key: BoardKey): Note[] {
   return b.picked.map((id) => b.notes.find((n) => n.id === id)).filter((n): n is Note => !!n);
 }
 
+/** The Decider's pick for a board. Locked Decider input wins over any note. */
 export function firstPick(s: Sprint, key: BoardKey): string {
+  if (isLocked(s, key)) return lockedText(s, key);
   return pickedNotes(s, key)[0]?.text.trim() ?? "";
 }
 
@@ -107,8 +110,9 @@ export function decisionsDigest(s: Sprint): string {
   const add = (k: string, v: string) => v && lines.push(`${k}: ${v}`);
   add("Project", s.setup.project);
   add("Context", s.setup.context);
-  add("Customer", firstPick(s, "customer"));
-  add("Problem", firstPick(s, "problem"));
+  const lock = " (set by the Decider: use exactly as written, never narrow it to a segment)";
+  add(`Customer${isLocked(s, "customer") ? lock : ""}`, firstPick(s, "customer"));
+  add(`Problem${isLocked(s, "problem") ? lock : ""}`, firstPick(s, "problem"));
   add("Capability", advantage(s, "capability"));
   add("Insight", advantage(s, "insight"));
   add("Motivation", advantage(s, "motivation"));

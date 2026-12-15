@@ -5,6 +5,8 @@ import { useState } from "react";
 import { chartFlags, diffPoints, rankAxisPairs } from "@/lib/chart";
 import { builtInResponse, localPushback, type CoachResponse, type ScaleIdea } from "@/lib/coach";
 import { assembleHypothesis, SLOT_LABELS, SLOT_SOURCE_STEP } from "@/lib/hypothesis";
+import { deciderName, isLocked, lockedText } from "@/lib/locked";
+import { builtInPlain, plainLines, plainProblems, summaryDigest } from "@/lib/summary";
 import { ADVANTAGE_TAGS, COMPETITOR_TAGS, OPTION_COLORS, optionLetter, PRINCIPLE_TAGS, SCORECARD } from "@/lib/method";
 import { advantage, approaches, competitors, decisionsDigest, firstPick, gorilla, lensWins, noteText, pickedNotes, scaleById, uid } from "@/lib/sprint";
 import { liveSteps, suggestedMinutes, type StepDef } from "@/lib/steps";
@@ -69,6 +71,13 @@ function Setup({ sprint, update }: P) {
         <textarea value={s.context} onChange={(e) => set({ context: e.target.value })} rows={2} placeholder="What exists today, what you're unsure about" />
       </label>
       {s.mode === "solo" && <label>Decider<input value={s.decider} onChange={(e) => set({ decider: e.target.value })} placeholder="Who has the final say?" /></label>}
+      <fieldset>
+        <legend>Already decided by the Decider (optional)</legend>
+        <p className="muted small">If the Decider has already said who it's for or what the problem is, write it here in their words. Steps 2 and 3 then use it as is: no rival answers, no rewording, and everything after builds on it.</p>
+        <label>Customer<textarea rows={2} value={s.locked?.customer ?? ""} onChange={(e) => set({ locked: { ...s.locked, customer: e.target.value } })} placeholder="Leave empty to decide it in step 2" /></label>
+        <label>Problem<textarea rows={2} value={s.locked?.problem ?? ""} onChange={(e) => set({ locked: { ...s.locked, problem: e.target.value } })} placeholder="Leave empty to decide it in step 3" /></label>
+        <label>Picks made by someone else? (optional)<input value={s.standIn ?? ""} onChange={(e) => set({ standIn: e.target.value })} placeholder="e.g. picks made by Claude as a stand-in, for review" /></label>
+      </fieldset>
       <fieldset>
         <legend>Mode</legend>
         <label className="radio"><input type="radio" checked={s.mode === "solo"} onChange={() => set({ mode: "solo" })} /> Solo: I'm the Decider and the agent plays the team of rivals</label>
@@ -155,11 +164,24 @@ function Reset() {
 
 // ---------------- Note-and-Vote steps ----------------
 
+/** Steps 2 and 3 when the Decider set the answer up front: shown as is, not up for a vote. */
+function LockedBasic({ sprint, field }: { sprint: Sprint; field: "customer" | "problem" }) {
+  return (
+    <div className="card locked">
+      <div className="muted small">Set by {deciderName(sprint)} (Decider) · locked</div>
+      <p><strong>{lockedText(sprint, field)}</strong></p>
+      <p className="muted small">This is the Decider's own wording, so there are no rival answers here and every later step builds on it. To change it, edit it in Setup.</p>
+    </div>
+  );
+}
+
 function Board({ step, sprint, update }: P & { step: StepDef }) {
   switch (step.board) {
     case "customer":
+      if (isLocked(sprint, "customer")) return <LockedBasic sprint={sprint} field="customer" />;
       return <NoteBoard board="customer" sprint={sprint} update={update} pick={{ mode: "one" }} placeholder="Who are you building for? Plain words, one per note" />;
     case "problem":
+      if (isLocked(sprint, "problem")) return <LockedBasic sprint={sprint} field="problem" />;
       return <NoteBoard board="problem" sprint={sprint} update={update} pick={{ mode: "one" }} placeholder={`What's the problem for ${firstPick(sprint, "customer") || "them"}?`} />;
     case "advantages":
       return <NoteBoard board="advantages" sprint={sprint} update={update} tags={ADVANTAGE_TAGS} pick={{ mode: "perTag" }} votesPerPerson={2} />;
@@ -194,8 +216,8 @@ function BasicsCard({ sprint, go }: P) {
   return (
     <div className="card basics">
       <h3>The Basics: {sprint.setup.project}</h3>
-      {row("Customer", firstPick(sprint, "customer"), 2)}
-      {row("Problem", firstPick(sprint, "problem"), 3)}
+      {row(isLocked(sprint, "customer") ? `Customer (set by ${deciderName(sprint)})` : "Customer", firstPick(sprint, "customer"), 2)}
+      {row(isLocked(sprint, "problem") ? `Problem (set by ${deciderName(sprint)})` : "Problem", firstPick(sprint, "problem"), 3)}
       {row("Capability", advantage(sprint, "capability"), 4)}
       {row("Insight", advantage(sprint, "insight"), 4)}
       {row("Motivation", advantage(sprint, "motivation"), 4)}
@@ -664,6 +686,9 @@ function Hypothesis({ sprint, update, go }: P) {
           </label>
         ))}
         <span className="muted small">Leave a field empty to use the decision from earlier steps (shown in grey).</span>
+        {h.rejected.map((k) => (
+          <div key={k} className="flag warn">! The {SLOT_LABELS[k]} was set by {deciderName(sprint)}. This edit changes its meaning, not just its grammar, so the sentence keeps the Decider's words.</div>
+        ))}
       </div>
       <h3>Scorecard: how sure are you?</h3>
       <div className="scorecard">
@@ -742,8 +767,47 @@ function FirstTest({ sprint, update }: P) {
           ))}
         </div>
       )}
+      {plan && <PlainSummaryEditor sprint={sprint} update={update} />}
     </div>
   );
 }
+
+/** The no-jargon summary that heads the print view, for people who weren't in the room. */
+function PlainSummaryEditor({ sprint, update }: { sprint: Sprint; update: Update }) {
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState("");
+  const lines = plainLines(sprint);
+  const problems = plainProblems(sprint);
+  const gen = async () => {
+    setBusy(true);
+    setNote("");
+    const r = await coach<CoachResponse>({ task: "plain", notes: [], digest: summaryDigest(sprint) });
+    const ok = r?.source === "claude" && r.plain;
+    if (!ok) setNote(r?.error ?? "Built from your decisions. Add the API key for a version written by Claude.");
+    update((d) => { d.plain = ok ? { ...r!.plain!, source: "claude" } : { ...builtInPlain(d), source: "built-in" }; });
+    setBusy(false);
+  };
+  const set = (k: "build" | "why" | "test" | "pass", v: string) =>
+    update((d) => { d.plain = { ...(d.plain ?? { ...builtInPlain(d), source: "built-in" }), [k]: v, source: "edited" }; });
+  return (
+    <div className="card">
+      <h3>In plain English</h3>
+      <p className="muted small">The first thing on the one-pager, for people who weren't in the room. Who it's for and the problem come straight from steps 2 and 3.</p>
+      <div className="row">
+        <button onClick={gen} disabled={busy}>{busy ? "Writing…" : sprint.plain ? "Write again" : "Write the plain-English summary"}</button>
+      </div>
+      {note && <div className="muted small">{note}</div>}
+      {lines.map((l) =>
+        l.key === "who" || l.key === "problem" ? (
+          <p key={l.key} className="small"><b>{l.label}:</b> {l.text}</p>
+        ) : (
+          <label key={l.key}>{l.label}<input value={l.text} onChange={(e) => set(l.key as "build" | "why" | "test" | "pass", e.target.value)} /></label>
+        ),
+      )}
+      {problems.map((p) => <div key={p.key} className="flag warn">! "{p.terms.join('", "')}" is a workshop word. Say it the way you'd tell a friend.</div>)}
+    </div>
+  );
+}
+
 
 export type { Scale };

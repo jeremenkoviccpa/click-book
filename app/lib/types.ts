@@ -191,6 +191,18 @@ export interface ApproachSummary {
 
 export type ScoreAnswer = "yes" | "maybe" | "not-yet";
 
+export type LockedField = "customer" | "problem";
+
+/** The one-paragraph, no-jargon version of the sprint at the top of the print view. */
+export interface PlainSummary {
+  source: "claude" | "built-in" | "edited";
+  /** What we'd build first, in plain words. */
+  build: string;
+  why: string;
+  test: string;
+  pass: string;
+}
+
 export type HypothesisSlot = "customer" | "problem" | "approach" | "competitors" | "differentiation";
 
 export interface TimerState {
@@ -213,6 +225,14 @@ export interface Sprint {
     mode: SprintMode;
     format: SprintFormat;
     context: string;
+    /**
+     * Customer and problem as the Decider stated them before the sprint. When set they are
+     * locked: kept word for word (light grammar only), never replaced by a rival or a model
+     * rewrite, and every later step builds on them.
+     */
+    locked?: Partial<Record<LockedField, string>>;
+    /** Who actually made the picks when the Decider wasn't in the room, e.g. "Claude as a stand-in, for review". */
+    standIn?: string;
   };
   /** Team mode roster. Empty in solo mode. */
   participants: Participant[];
@@ -244,5 +264,6 @@ export interface Sprint {
   /** Old free-text test plan; kept so earlier saves still show it. */
   loops: string;
   testPlan?: TestPlan;
+  plain?: PlainSummary;
   research?: Partial<Record<ResearchResult["kind"], ResearchResult>>;
 }

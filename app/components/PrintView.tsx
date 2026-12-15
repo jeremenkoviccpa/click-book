@@ -5,6 +5,8 @@ import { assembleHypothesis } from "@/lib/hypothesis";
 import { OPTION_COLORS, optionLetter, SCORECARD } from "@/lib/method";
 import { advantage, approaches, competitors, firstPick, gorilla, lensWins, noteText, pickedNotes, scaleById } from "@/lib/sprint";
 import { citedSources, statsLine } from "@/lib/research";
+import { deciderName, isLocked } from "@/lib/locked";
+import { plainLines } from "@/lib/summary";
 import { TEST_PLAN_FIELDS } from "@/lib/testplan";
 import { DiffQuad } from "./StepBody";
 import { Quad } from "./Quad";
@@ -37,8 +39,17 @@ export function PrintView({ id }: { id: string }) {
             <div className="eyebrow">Foundation Sprint</div>
             <h1>{s.setup.project}</h1>
           </div>
-          <div className="meta">Decider: {s.setup.decider || "n/a"} · {s.setup.mode === "team" && s.setup.team ? `Team: ${s.setup.team}` : s.setup.mode} · {new Date(s.updatedAt).toLocaleDateString()}</div>
+          <div className="meta">Decider: {s.setup.decider || "n/a"}{s.setup.standIn ? ` · ${s.setup.standIn}` : ""} · {s.setup.mode === "team" && s.setup.team ? `Team: ${s.setup.team}` : s.setup.mode} · {new Date(s.updatedAt).toLocaleDateString()}</div>
         </header>
+
+        {plainLines(s).length > 0 && (
+          <section className="op-plain">
+            <div className="eyebrow">In plain English</div>
+            <ul>
+              {plainLines(s).map((l) => <li key={l.key}><b>{l.label}:</b> {l.text}</li>)}
+            </ul>
+          </section>
+        )}
 
         <section className="op-hypo">
           <div className="eyebrow">Founding Hypothesis</div>
@@ -49,8 +60,8 @@ export function PrintView({ id }: { id: string }) {
           <section>
             <h2>The Basics</h2>
             <dl>
-              <dt>Customer</dt><dd>{firstPick(s, "customer") || "n/a"}</dd>
-              <dt>Problem</dt><dd>{firstPick(s, "problem") || "n/a"}</dd>
+              <dt>Customer</dt><dd>{firstPick(s, "customer") || "n/a"}{isLocked(s, "customer") && <span className="set-by"> · set by {deciderName(s)}</span>}</dd>
+              <dt>Problem</dt><dd>{firstPick(s, "problem") || "n/a"}{isLocked(s, "problem") && <span className="set-by"> · set by {deciderName(s)}</span>}</dd>
               <dt>Capability</dt><dd>{advantage(s, "capability") || "n/a"}</dd>
               <dt>Insight</dt><dd>{advantage(s, "insight") || "n/a"}</dd>
               <dt>Motivation</dt><dd>{advantage(s, "motivation") || "n/a"}</dd>

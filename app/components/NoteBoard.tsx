@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { CoachResponse } from "@/lib/coach";
 import { localPushback } from "@/lib/coach";
+import { isLocked } from "@/lib/locked";
 import { decisionsDigest, uid } from "@/lib/sprint";
 import { boardPhase, canDecide, canDrive, castVote, isTeam, myVotes, visibleNotes, votesUsed, writtenCounts } from "@/lib/team";
 import type { BoardKey, BoardPhase, NoteTag, Sprint } from "@/lib/types";
@@ -68,7 +69,7 @@ export function NoteBoard({ board, sprint, update, tags, pick, gorilla, placehol
     setError("");
     const mine = b.notes.filter((n) => n.source === "me").map((n) => ({ id: n.id, text: n.text, tag: n.tag }));
     const res =
-      (await coach<CoachResponse>({ task: "rivals", board, notes: mine, digest: decisionsDigest(sprint) })) ??
+      (await coach<CoachResponse>({ task: "rivals", board, notes: mine, digest: decisionsDigest(sprint), locked: isLocked(sprint, board) })) ??
       (await import("@/lib/coach")).builtInResponse({ task: "rivals", board, notes: mine, digest: decisionsDigest(sprint) });
     if (res.error) setError(res.error);
     update((d) => {
