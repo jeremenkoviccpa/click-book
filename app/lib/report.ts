@@ -1,28 +1,23 @@
 // The sprint report: one page per exercise, in sprint order, each opening with one line on what
-// the exercise is and one line on what was decided. Page 1 is for someone who wasn't in the
-// room: four plain lines and dated next steps, no method words. Everything here is pure so the
-// report view and the tests read the same data.
+// the exercise is and one line on what was decided. Page 1 holds only what the sprint itself
+// produced: the Founding Hypothesis, the top bet and backup with their one-line summaries, and
+// the differentiation 2x2. No generated prose. Everything here is pure so the report view and
+// the tests read the same data.
 
 import { assembleHypothesis } from "./hypothesis";
 import { deciderName, firstSentence } from "./locked";
-import { SCORECARD } from "./method";
 import { advantage, approachLetter, approaches, competitors, firstPick, gorilla, lensWins, noteText, pickedNotes, scaleById } from "./sprint";
-import { plainLines, sprintTerms } from "./summary";
-import { riskiestAssumption, weakestParts } from "./testplan";
-import { missedLenses, toBullets } from "./verdict";
+import { missedLenses, toBullets } from "./text";
 import { chartFlags, diffPoints } from "./chart";
-import { DECISIONS, decisionState, stateText, statusLine, isDrafted } from "./decider";
+import { DECISIONS, decisionState, deciderAtScreen, stateText, statusLine, isDrafted } from "./decider";
 import type { DecisionKey, Lens, Note, Scale, Sprint } from "./types";
 
 const clean = (t: string) => t.replace(/\s+/g, " ").trim();
-const cap = (t: string) => (t ? t[0].toUpperCase() + t.slice(1) : t);
-/** Lower-case the first letter unless the first word looks like a name ("Google Maps", "GeoTok"). */
-const lowerStart = (t: string) => (/^(?:[A-Z][a-z]+\s+[A-Z]|[A-Z]{2}|[A-Z][a-z]*[A-Z])/.test(t) ? t : t.replace(/^./, (c) => c.toLowerCase()));
 const endDot = (t: string) => (t && !/[.!?…]$/.test(t) ? `${t}.` : t);
 
 /**
- * An approach's name for charts and lists: the part before the colon ("The Closish map: every…"
- * → "The Closish map"). Never clipped; a name with no short head stays whole and wraps.
+ * An approach's name for charts and lists: the part before the colon ("The city map: every…"
+ * → "The city map"). Never clipped; a name with no short head stays whole and wraps.
  */
 export function approachName(text: string): string {
   const t = clean(text);
@@ -30,7 +25,7 @@ export function approachName(text: string): string {
   return head.split(" ").length <= 8 ? head.replace(/[.]$/, "") : t;
 }
 
-/** What follows the name: "The Closish map: every nearby place…" → "Every nearby place…". */
+/** What follows the name: "The city map: every nearby place…" → "Every nearby place…". */
 export function approachRest(text: string): string {
   const t = clean(text);
   const name = approachName(t);
@@ -41,238 +36,37 @@ export function approachRest(text: string): string {
 /** "a", "a and b", "a, b and c" */
 export const listJoin = (xs: string[]) => (xs.length <= 1 ? xs[0] ?? "" : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
 
-// ---------- page 1: plain words only ----------
+// ---------- page 1: the sprint's own outputs ----------
 
-/**
- * Swap method words for plain ones, for the page a newcomer reads. Names of approaches stay as
- * they are; anything the swaps can't fix is caught by `pageOneProblems`.
- */
-export function plainify(s: Sprint, text: string): string {
-  const bet = approachName(noteText(s, "options", s.topBet)) || "the first idea";
-  const backup = approachName(noteText(s, "options", s.backup)) || "the second idea";
-  return clean(text)
-    .replace(/\bthe top[- ]bet\b/gi, bet)
-    .replace(/\btop[- ]bet\b/gi, bet)
-    .replace(/\bthe backup\b/gi, backup)
-    .replace(/\bbackup\b/gi, backup)
-    .replace(/\b(the )?2\s*x\s*2( chart)?\b/gi, "how we stand apart")
-    .replace(/\b(the )?(founding )?hypothesis\b/gi, "our main assumption")
-    .replace(/\bthe gorilla\b/gi, gorilla(s)?.text ?? "the biggest rival")
-    .replace(/\bdifferentiators?\b/gi, "what makes us different")
-    .replace(/\bthe decider\b/gi, deciderName(s));
+export interface BetCard {
+  letter: string;
+  name: string;
+  /** The approach's one-line summary from step 14, else the rest of its own text. */
+  summary: string;
 }
 
-export interface PlainVerdictLine {
-  key: "build" | "why" | "risk" | "fallback";
-  label: string;
-  text: string;
+/** The top bet or backup as page 1 shows it. */
+export function betCard(s: Sprint, id: string | null): BetCard | undefined {
+  const o = id ? s.boards.options.notes.find((n) => n.id === id) : undefined;
+  if (!o) return undefined;
+  const why = s.summaries[o.id]?.why?.trim();
+  return { letter: approachLetter(s, o.id), name: approachName(o.text), summary: why ? endDot(firstSentence(why)) : approachRest(o.text) };
 }
 
-/** The verdict in four plain lines: what we build, why, the risk, and what we do if it fails. */
-export function plainVerdict(s: Sprint): PlainVerdictLine[] {
-  const plain = Object.fromEntries(plainLines(s).map((l) => [l.key, l.text]));
-  const build = plain.build || noteText(s, "options", s.topBet);
-  const note = firstSentence(s.decisionNote ?? "");
-  const problem = firstSentence(firstPick(s, "problem")).replace(/[.!?]$/, "");
-  const why = s.verdict?.why || plain.why || (note && !sprintTerms(note).length ? note : "") || (problem ? `It answers the problem: ${lowerStart(problem)}` : "");
-  const written = clean(s.verdict?.weak ?? "");
-  const risk = written && !sprintTerms(written).length
-    ? written
-    : s.topBet ? `Not proven yet: ${riskiestAssumption(s, weakestParts(s)[0]).replace(/^./, (c) => c.toLowerCase())}` : "";
-  const backupText = noteText(s, "options", s.backup);
-  const fallback = backupText ? `We switch to ${/^[^:]{1,40}:/.test(backupText) ? backupText : lowerStart(backupText)}` : "";
-  const lines: PlainVerdictLine[] = [
-    { key: "build", label: "The bet", text: endDot(firstSentence(build)) },
-    { key: "why", label: "Why", text: endDot(firstSentence(why)) },
-    { key: "risk", label: "The risk", text: endDot(firstSentence(risk)) },
-    { key: "fallback", label: "If it doesn't work", text: endDot(fallback) },
-  ];
-  return lines.map((l) => ({ ...l, text: plainify(s, l.text) })).filter((l) => l.text);
-}
-
-export interface NextStep {
-  what: string;
-  detail?: string;
-  owner: string;
-  /** Workdays after the sprint, 1-based. `to` is set for a span. */
-  from: number;
-  to?: number;
-  date: string;
-}
-
-export interface ScheduleItem {
-  from: number;
-  to?: number;
-  text: string;
-  /** Calendar dates, when the plan names them ("Dec 16 to 18"). */
-  on?: { from: Date; to?: Date };
-  /** An owner named in the plan ("… (Lin)"). */
-  owner?: string;
-}
-
-const MONTH_RE = "(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*";
-
-/** "Dec 16 to 18: Build it (Lin). Dec 22: Decide (Ada)." → dated items with owners. */
-export function parseDatedSchedule(text: string, start: Date): ScheduleItem[] {
-  const parts = clean(text).split(/(?<=[.;])\s+(?=[A-Z][a-z]{2,8}\s+\d)/);
-  const re = new RegExp(`^${MONTH_RE}\\s+(\\d{1,2})(?:\\s*(?:to|–|—|-)\\s*(?:${MONTH_RE}\\s+)?(\\d{1,2}))?\\s*[:,.–—-]?\\s*(.+?)[.;]?$`, "i");
-  const out: ScheduleItem[] = [];
-  for (const part of parts) {
-    const m = part.match(re);
-    if (!m) continue;
-    const month = MONTHS.findIndex((x) => x.toLowerCase() === m[1].slice(0, 3).toLowerCase());
-    const month2 = m[3] ? MONTHS.findIndex((x) => x.toLowerCase() === m[3].slice(0, 3).toLowerCase()) : month;
-    const year = (mo: number) => start.getUTCFullYear() + (mo < start.getUTCMonth() ? 1 : 0);
-    const from = new Date(Date.UTC(year(month), month, Number(m[2])));
-    const to = m[4] ? new Date(Date.UTC(year(month2), month2, Number(m[4]))) : undefined;
-    let body = m[5].trim();
-    const own = body.match(/^(.*?)\s*\(([^()]{2,40})\)$/);
-    if (own) body = own[1];
-    const days = (d: Date) => Math.max(1, Math.round((d.getTime() - Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), start.getUTCDate())) / 86400000));
-    out.push({ from: days(from), to: to ? days(to) : undefined, text: cap(body), on: { from, to }, owner: own?.[2].trim() });
-  }
-  return out;
-}
-
-/** "Day 1 recruit… Days 2 to 4 run… Day 5: decide." → dated items. Text without day numbers gives nothing. */
-export function parseSchedule(text: string): ScheduleItem[] {
-  const parts = clean(text).split(/(?<=[.;])\s+(?=Days?\s+\d)/i);
-  const out: ScheduleItem[] = [];
-  for (const part of parts) {
-    const m = part.match(/^Days?\s+(\d+)(?:\s*(?:to|–|—|-|and|&)\s*(\d+))?\s*[:,.–—-]?\s*(.+?)[.;]?$/i);
-    if (!m) continue;
-    const from = Number(m[1]);
-    const to = m[2] ? Number(m[2]) : undefined;
-    out.push({ from, to: to && to !== from ? to : undefined, text: cap(m[3].trim()) });
-  }
-  return out;
-}
-
-/** The date `n` workdays after `start` (Monday to Friday), in UTC. */
-export function addWorkdays(start: Date, n: number): Date {
-  const d = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), start.getUTCDate()));
-  let left = n;
-  while (left > 0) {
-    d.setUTCDate(d.getUTCDate() + 1);
-    const wd = d.getUTCDay();
-    if (wd !== 0 && wd !== 6) left--;
-  }
-  return d;
-}
-
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-export const dayLabel = (d: Date) => `${DAYS[d.getUTCDay()]} ${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}`;
-
-function dateRange(start: Date, from: number, to?: number): string {
-  const a = addWorkdays(start, from);
-  if (!to) return dayLabel(a);
-  return `${dayLabel(a)} – ${dayLabel(addWorkdays(start, to))}`;
-}
-
-/** Who runs the test: the named test lead, else the facilitator, else the Decider (solo runs). */
-export function testOwner(s: Sprint): string {
-  return s.setup.testLead?.trim() || s.participants.find((p) => p.role === "facilitator")?.name || deciderName(s);
-}
-
-/** "Nick + Nemanja"; one name when both are the same person. */
-export function jointOwner(s: Sprint): string {
-  const names = [deciderName(s), testOwner(s)];
-  return names[0] === names[1] ? names[0] : names.join(" + ");
-}
-
-/** What kind of step it is decides who owns it. */
-export function stepKind(text: string): "decide" | "run" | "shared" {
-  if (/\b(decide|score|review)\b/i.test(text)) return "decide";
-  if (/\b(run|hold|do)\b.*\bsessions?\b|\binterviews?\b/i.test(text)) return "run";
-  return "shared";
-}
-
-const sentences = (t: string) => clean(t).split(/(?<=[.!?])\s+/).filter(Boolean);
-
-/**
- * A step may carry its reason ("…, since the 71% open rate…"). A figure in that reason must be
- * explained from where the sprint got it: the reason is swapped for the setup sentence that holds
- * the same figures. A figure we can't trace is dropped with its reason, never shown bare.
- */
-export function explainFigures(s: Sprint, text: string): { text: string; why?: string } {
-  const m = clean(text).match(/^(.*?),\s+(?:since|because)\s+(.+)$/i);
-  if (!m) return { text };
-  const figures = m[2].match(/\d+(?:[.,]\d+)?%/g);
-  if (!figures) return { text };
-  const source = sentences(s.setup.context).find((x) => figures.every((f) => x.includes(f)));
+/** Page 1: the hypothesis, the bet and backup, and whether the 2x2 exists. Nothing written by a model. */
+export function pageOne(s: Sprint) {
+  const h = assembleHypothesis(s);
   return {
-    text: endDot(m[1]),
-    why: source ? `Why, from the app today: ${lowerStart(source.replace(/\s+yet(?=[.!?]$)/, ""))}` : undefined,
+    hypothesis: h.sentence,
+    complete: h.missing.length === 0,
+    bet: betCard(s, s.topBet),
+    backup: betCard(s, s.backup),
+    chart: diffPoints(s).length > 0,
   };
 }
 
-/** The step's sentence for "Pass: …" / "Fail: …" in the after-the-test text. */
-function outcome(text: string, word: "pass" | "mixed" | "fail"): string {
-  const m = clean(text).match(new RegExp(`\\b${word}:\\s*([^]*?)(?=\\s+(?:pass|mixed|fail):|$)`, "i"));
-  return m ? firstSentence(m[1].trim()) : "";
-}
-
-const BUILT_IN_SCHEDULE: ScheduleItem[] = [
-  { from: 1, to: 2, text: "Build the test version" },
-  { from: 3, text: "Find and book five people" },
-  { from: 4, text: "Run the sessions" },
-  { from: 5, text: "Score the results and decide" },
-];
-
-/**
- * Three to five concrete steps, each with an owner and a date, taken from the first test plan:
- * the schedule's days become dates counted in workdays from the sprint, and the last step is
- * what happens after the test.
- */
-export function nextSteps(s: Sprint, start = new Date(s.updatedAt)): NextStep[] {
-  const tp = s.testPlan;
-  if (!tp) return [];
-  const owners = { decide: deciderName(s), run: testOwner(s), shared: jointOwner(s) };
-  const dated = parseDatedSchedule(tp.schedule, start);
-  const parsed = dated.length >= 2 ? dated : parseSchedule(tp.schedule);
-  const items = (parsed.length >= 2 ? parsed : BUILT_IN_SCHEDULE).slice(0, 4);
-  const pass = clean(plainLines(s).find((l) => l.key === "pass")?.text ?? outcome(tp.signal, "pass"));
-  const steps: NextStep[] = items.map((it) => {
-    const kind = stepKind(it.text);
-    const decides = kind === "decide";
-    let detail: string | undefined;
-    if (decides && pass) detail = `It passes if ${pass.replace(/^./, (c) => c.toLowerCase())}`;
-    else if (/\brecruit|book|find\b/i.test(it.text)) detail = `Who: ${lowerStart(firstSentence(tp.recruit))}`;
-    else if (/\bsessions?\b/i.test(it.text)) detail = `Compared with: ${firstSentence(tp.versus)}`;
-    else if (/\bbuild|prototype|fake\b/i.test(it.text)) detail = firstSentence(tp.experiment);
-    return {
-      what: endDot(it.text),
-      detail: detail ? endDot(detail) : undefined,
-      owner: it.owner ?? owners[kind],
-      from: it.from,
-      to: it.to,
-      date: it.on ? (it.on.to ? `${dayLabel(it.on.from)} – ${dayLabel(it.on.to)}` : dayLabel(it.on.from)) : dateRange(start, it.from, it.to),
-    };
-  });
-  const after = outcome(tp.next, "pass");
-  if (after) {
-    const lastDated = items.filter((i) => i.on).map((i) => (i.on!.to ?? i.on!.from).getTime());
-    const last = Math.max(...items.map((i) => i.to ?? i.from));
-    const fail = outcome(tp.next, "fail");
-    const { text, why } = explainFigures(s, after);
-    const detail = [why && endDot(why), fail && `If it fails: ${fail.replace(/^./, (c) => c.toLowerCase())}`].filter(Boolean).join(" ");
-    steps.push({
-      what: `If it passes: ${text.replace(/^./, (c) => c.toLowerCase())}`,
-      detail: detail || undefined,
-      owner: owners.shared,
-      from: last + 1,
-      date: `From ${dayLabel(lastDated.length ? addWorkdays(new Date(Math.max(...lastDated)), 1) : addWorkdays(start, last + 1))}`,
-    });
-  }
-  return steps.slice(0, 5).map((st) => ({ ...st, what: plainify(s, st.what), detail: st.detail && plainify(s, st.detail) }));
-}
-
-/** Method words left on page 1, for the test and for a warning in the view. */
-export function pageOneProblems(s: Sprint): string[] {
-  const texts = [...plainVerdict(s).map((l) => l.text), ...nextSteps(s).flatMap((n) => [n.what, n.detail ?? ""])];
-  return texts.flatMap((t) => sprintTerms(t).map((term) => `${term}: ${t}`));
-}
+/** The one line after the hypothesis: what comes once the sprint is done. */
+export const NEXT_LINE = "Next: test the hypothesis with a Design Sprint";
 
 // ---------- the exercise pages ----------
 
@@ -286,9 +80,7 @@ export type ReportPageKey =
   | "lenses"
   | "wins"
   | "decide"
-  | "hypothesis"
-  | "test"
-  | "rounds";
+  | "hypothesis";
 
 export interface PageIntro {
   title: string;
@@ -306,9 +98,7 @@ export const PAGE_INTROS: Record<ReportPageKey, PageIntro> = {
   lenses: { title: "Magic Lenses", what: "We placed every approach on charts that each look from one angle. Top right is good on both counts." },
   wins: { title: "Magic Lenses: who keeps winning", what: "How many charts put each approach in the top right." },
   decide: { title: "Decide", what: "We looked for the approach that keeps winning, then picked one to bet on and one to fall back on." },
-  hypothesis: { title: "Founding Hypothesis", what: "Everything we decided, in one sentence we can prove wrong. Customers fill in the scorecard, not us." },
-  test: { title: "Test round 1", what: "The smallest, fastest test of the part we are least sure about. It shows the pitch before anything is built." },
-  rounds: { title: "Test rounds", what: "What customers did in each round, and the scorecard they filled in for us." },
+  hypothesis: { title: "Founding Hypothesis", what: "Everything we decided, in one sentence we can prove wrong, with the scorecard we answered at the end." },
 };
 
 const right = (sc?: Scale) => sc?.right ?? "";
@@ -340,7 +130,7 @@ export interface LensChart {
   placedBy?: string;
 }
 
-/** Every lens in sprint order, with the day 1 chart last (it counts as a lens). */
+/** Every lens in sprint order, with the differentiation chart last (it counts as a lens). */
 export function lensCharts(s: Sprint): LensChart[] {
   const out: LensChart[] = s.lenses.map((l) => ({ id: l.id, name: l.name, rival: l.rival, x: l.x, y: l.y, positions: l.positions, custom: !l.builtin, day1: false, placedBy: l.placedBy?.trim() || undefined }));
   const x = scaleById(s, s.axes[0]);
@@ -348,7 +138,7 @@ export function lensCharts(s: Sprint): LensChart[] {
   if (x && y && Object.keys(s.diffLensPositions).length)
     out.push({
       id: "day1",
-      name: "Day 1 chart",
+      name: "Differentiation chart",
       x: { low: x.left, high: x.right },
       y: { low: y.left, high: y.right },
       positions: s.diffLensPositions,
@@ -435,27 +225,10 @@ export function decidedLine(s: Sprint, key: ReportPageKey): string {
       return `Top bet: ${bet}.${backup ? ` Backup: ${backup}.` : ""}`;
     }
     case "hypothesis": {
-      const rounds = s.tests ?? [];
-      if (rounds.some((r) => Object.keys(r.scorecard).length)) {
-        const last = [...rounds].reverse().find((r) => Object.keys(r.scorecard).length)!;
-        const click = last.scorecard.click;
-        return `After round ${last.n}: ${click === "yes" ? "it clicks" : click === "maybe" ? "it may click" : "it doesn't click yet"}.`;
-      }
       const card = s.hypothesis.scorecard;
-      const unsure = SCORECARD.filter((q) => card[q.id] === "not-yet").map((q) => q.q.replace(/\?$/, "").toLowerCase());
-      return unsure.length
-        ? `Untested. Our guess: least sure about ${listJoin(unsure)}, so that is what round 1 checks.`
-        : "Untested. Customers answer the scorecard in the test rounds.";
-    }
-    case "test": {
-      const tp = s.testPlan;
-      if (!tp) return "No test planned yet.";
-      const pass = plainLines(s).find((l) => l.key === "pass")?.text || outcome(tp.signal, "pass") || firstSentence(tp.signal);
-      return `It passes if ${lowerStart(pass)}`;
-    }
-    case "rounds": {
-      const rounds = s.tests ?? [];
-      return rounds.length ? `${rounds.length} round${rounds.length === 1 ? "" : "s"} so far.` : "No rounds yet.";
+      const n = Object.keys(card).length;
+      const yes = Object.values(card).filter((a) => a === "yes").length;
+      return n ? `Scorecard: ${yes} of ${n} answered yes.` : "Scorecard not answered yet.";
     }
   }
 }
@@ -508,13 +281,6 @@ export function hypothesisSentence(s: Sprint): { sentence: string; complete: boo
   return { sentence: h.sentence, complete: h.missing.length === 0 };
 }
 
-/** "1. Ask… 2. Task A… Time it. 3. …" → one item per numbered step; sentences inside a step stay together. */
-export function numberedSteps(text: string): string[] {
-  const t = clean(text);
-  if (!/(^|\s)1\.\s/.test(t)) return t ? [t] : [];
-  return t.split(/(?:^|\s+)\d+\.\s+/).map((x) => x.trim()).filter(Boolean);
-}
-
 /** Where the top bet falls short, by lens name. */
 export const betMisses = (s: Sprint) => missedLenses(s);
 
@@ -530,8 +296,6 @@ export const PAGE_DECISIONS: Partial<Record<ReportPageKey, DecisionKey[]>> = {
   wins: ["options"],
   decide: ["bet"],
   hypothesis: ["customer", "problem", "options", "bet", "differentiators"],
-  test: ["bet"],
-  rounds: ["bet"],
 };
 
 /** "Decided by Nick" only where the real Decider made every call behind the page. */
@@ -553,13 +317,8 @@ export function overallStatus(s: Sprint): string {
   const parts: string[] = [];
   if (done) parts.push(`${done} of ${n} calls decided by ${name}`);
   if (drafted) parts.push(`${drafted}${done ? "" : ` of ${n}`} ${done ? "" : "calls "}drafted, ${name} to confirm`);
-  if (open) parts.push(`${open} proposed, waiting for ${name}`);
+  if (open) parts.push(deciderAtScreen(s) ? `${open} still open` : `${open} proposed, waiting for ${name}`);
   return parts.join("; ");
-}
-
-/** Owner for a next step: what was typed in the report, else the role-based default. */
-export function ownerFor(s: Sprint, index: number, fallback: string): string {
-  return s.stepOwners?.[index]?.trim() || fallback;
 }
 
 /** Workarounds and "do nothing" on the competition board, kept or not, for the Basics page. */

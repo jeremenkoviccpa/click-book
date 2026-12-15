@@ -5,14 +5,11 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { applyAxisOrder, rankOnAxis } from "@/lib/chart";
 import { advantagesGate, competitionGate, customLensGate, hypothesisGate, optionsGate, stepGate } from "@/lib/gates";
-import { offlineMessage, READY_ITEMS } from "@/lib/prep";
 import { PAGE_INTROS, overallStatus, decidedLine } from "@/lib/report";
-import { canStartRound, newRound, overallReading, readRound, scoreHistory, scorecardStarted } from "@/lib/rounds";
-import { breakAfter, clock, dayPlan, DAY_TARGET_END, stepSlot } from "@/lib/schedule";
-import { approachColor, approachLetter, approaches, assignLetters, lensWins, newSprint } from "@/lib/sprint";
-import { STEPS } from "@/lib/steps";
+import { approachColor, approachLetter, approaches, assignLetters, lensWins, migrateSteps, newSprint } from "@/lib/sprint";
+import { STEPS, STEPS_VERSION } from "@/lib/steps";
 import { canDecide, castVote, visibleNotes } from "@/lib/team";
-import type { BoardKey, NoteTag, Sprint, TestRound } from "@/lib/types";
+import type { BoardKey, NoteTag, Sprint } from "@/lib/types";
 
 function addNote(s: Sprint, board: BoardKey, id: string, text: string, opts: { pick?: boolean; tag?: NoteTag; votes?: number } = {}) {
   s.boards[board].notes.push({ id, text, source: "me", votes: opts.votes ?? 0, tag: opts.tag });
@@ -35,31 +32,27 @@ function sprint(): Sprint {
 
 const ALL_KEYS = ["customer", "problem", "advantages", "competitors", "differentiators", "principles", "options", "criteria", "bet"] as const;
 
-describe("1. the days fit the clock", () => {
-  it("runs Day 1 and Day 2 between 10:00 and 15:30 with two breaks each", () => {
-    const days = dayPlan("two-day");
-    expect(days).toHaveLength(2);
-    for (const d of days) {
-      expect(clock(d.start)).toBe("10:00");
-      expect(d.end).toBeLessThanOrEqual(DAY_TARGET_END);
-      expect(d.items.filter((i) => i.kind === "break")).toHaveLength(2);
-    }
-    expect(days[0].items.at(-1)).toMatchObject({ kind: "step", step: { key: "manifesto" } });
+describe("1. no clock", () => {
+  it("starts a sprint with no format, timers or breaks", () => {
+    const s = newSprint() as unknown as Record<string, unknown>;
+    expect(s).not.toHaveProperty("timers");
+    expect(s).not.toHaveProperty("breakTimer");
+    expect(s.setup).not.toHaveProperty("format");
   });
-  it("puts the breaks where the book does", () => {
-    expect(stepSlot("two-day", 7)).toMatchObject({ day: 1, start: 12 * 60 });
-    expect(stepSlot("two-day", 10)).toMatchObject({ day: 1, start: 14 * 60 });
-    expect(stepSlot("two-day", 15)).toMatchObject({ day: 2, start: 11 * 60 + 30 });
-    expect(stepSlot("two-day", 17)).toMatchObject({ day: 2, start: 14 * 60 });
-    expect(breakAfter("two-day", "pick")?.minutes).toBe(60);
-    expect(breakAfter("two-day", "manifesto")).toBeUndefined();
+  it("ships no timer, schedule or test-round code", () => {
+    for (const f of ["lib/schedule.ts", "lib/rounds.ts", "lib/testplan.ts", "lib/prep.ts", "components/Timer.tsx", "components/TestRounds.tsx"])
+      expect(() => readFileSync(f, "utf8"), f).toThrow();
   });
-  it("leaves setup before the days and test rounds after them", () => {
-    expect(stepSlot("two-day", 0)).toBeUndefined();
-    expect(stepSlot("two-day", 20)).toBeUndefined();
-  });
-  it("keeps the single-day formats to one day", () => {
-    for (const f of ["one-day", "differentiation", "opportunity"] as const) expect(dayPlan(f)).toHaveLength(1);
+  it("moves an old save that was on the test step back to the hypothesis", () => {
+    const s = newSprint();
+    s.stepsVersion = 2;
+    s.current = 20;
+    s.status[20] = "active";
+    s.status[19] = "done";
+    const m = migrateSteps(s);
+    expect(m.current).toBe(19);
+    expect(m.status[20]).toBeUndefined();
+    expect(m.stepsVersion).toBe(STEPS_VERSION);
   });
 });
 
@@ -199,23 +192,16 @@ describe("custom charts", () => {
   });
 });
 
-describe("12. the scorecard starts empty", () => {
-  it("has no answers and no rounds in a new sprint", () => {
+describe("12. the sprint ends at the hypothesis and its scorecard", () => {
+  it("starts with an empty scorecard", () => {
     const s = newSprint();
     expect(s.hypothesis.scorecard).toEqual({});
-    expect(s.tests ?? []).toEqual([]);
-    expect(scorecardStarted(s)).toBe(false);
-    expect(decidedLine(s, "hypothesis")).toMatch(/^Untested/);
+    expect(decidedLine(s, "hypothesis")).toBe("Scorecard not answered yet.");
   });
-  it("treats sprint-time answers as a guess and rounds as the scorecard", () => {
+  it("reports the team's own answers", () => {
     const s = sprint();
-    s.hypothesis.scorecard = { switch: "not-yet" };
-    expect(scorecardStarted(s)).toBe(false);
-    expect(decidedLine(s, "hypothesis")).toMatch(/Our guess: least sure about will they switch/);
-    s.tests = [{ ...newRound(s), scorecard: { click: "maybe" } }];
-    expect(scorecardStarted(s)).toBe(true);
-    expect(scoreHistory(s).find((r) => r.id === "switch")).toMatchObject({ guess: "not-yet", rounds: [undefined] });
-    expect(decidedLine(s, "hypothesis")).toBe("After round 1: it may click.");
+    s.hypothesis.scorecard = { switch: "not-yet", click: "yes" };
+    expect(decidedLine(s, "hypothesis")).toBe("Scorecard: 1 of 2 answered yes.");
   });
 });
 
@@ -231,17 +217,6 @@ describe("13. drafted is never decided", () => {
     expect(overallStatus(s)).toBe("Decided by Ada");
     expect(hypothesisGate(s).blocks).toEqual([]);
   });
-  it("won't start a test round on a drafted top bet without the Decider's go-ahead", () => {
-    const s = sprint();
-    s.drafted = { bet: { by: "x", at: "y" } };
-    expect(canStartRound(s)).toMatchObject({ ok: false });
-    expect(canStartRound(s).reason).toMatch(/Ada's go-ahead/);
-    s.testGoAhead = { by: "Ada", at: "2026-12-16", how: "chat message" };
-    expect(canStartRound(s).ok).toBe(true);
-    s.testGoAhead = undefined;
-    s.decided = { bet: { by: "Ada", at: "x" } };
-    expect(canStartRound(s).ok).toBe(true);
-  });
 });
 
 describe("14. the result is never called a plan", () => {
@@ -250,44 +225,6 @@ describe("14. the result is never called a plan", () => {
   });
   it("keeps 'plan' out of the step outputs for the sprint's result", () => {
     for (const s of STEPS.filter((x) => ["decide", "hypothesis"].includes(x.key))) expect(s.output).not.toMatch(/\bplan\b/i);
-  });
-});
-
-describe("before the sprint", () => {
-  it("has the five readiness checks and an offline note in plain words", () => {
-    expect(READY_ITEMS.map((r) => r.id)).toEqual(["decider", "team", "facilitator", "time", "offline"]);
-    const s = sprint();
-    s.setup.dates = "Tue 16 and Wed 17 Dec";
-    s.setup.urgentContact = "Lin on 555 0100";
-    const msg = offlineMessage(s);
-    expect(msg).toMatch(/Tue 16 and Wed 17 Dec fully focused on Spoke/);
-    expect(msg).toMatch(/please contact Lin on 555 0100/);
-  });
-});
-
-describe("test rounds", () => {
-  const round = (did: Array<boolean | undefined>): TestRound => ({
-    ...newRound(sprint()),
-    interviews: did.map((c, i) => ({ id: `i${i}`, who: `Person ${i}`, did: "tried it", committed: c })),
-  });
-  it("seeds round 1 from the first-test draft and aims at the pitch", () => {
-    const s = sprint();
-    s.testPlan = { source: "edited", assumption: "Riders will book a van", experiment: "A booking page", versus: "The bike shop", recruit: "", script: "", signal: "They book a slot", schedule: "", next: "" };
-    const r = newRound(s, new Date("2026-12-18T00:00:00Z"));
-    expect(r).toMatchObject({ n: 1, date: "2026-12-18", risk: "Riders will book a van", versus: "The bike shop", ask: "They book a slot" });
-    expect(r.prototype).toMatch(/^The pitch first/);
-  });
-  it("reads a round from what people did", () => {
-    expect(readRound(round([false, false, false])).verdict).toBe("clear-no");
-    expect(readRound(round([true, false, false, false])).verdict).toBe("mixed");
-    expect(readRound(round([true, true, true, false])).verdict).toBe("clicks");
-    expect(readRound(round([undefined])).verdict).toBe("none");
-  });
-  it("waits for 5 people before calling it, and needs the latest round to hold", () => {
-    expect(overallReading([round([true, true, true])]).verdict).toBe("early");
-    expect(overallReading([round([false, false, false]), round([false, false])]).verdict).toBe("clear-no");
-    expect(overallReading([round([false, false, false, false]), round([true, true, true, true])]).verdict).toBe("keep-going");
-    expect(overallReading([round([true, false, false, false]), round([true, true, true, true])]).verdict).toBe("clicks");
   });
 });
 

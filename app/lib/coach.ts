@@ -1,7 +1,7 @@
 // The facilitator's "team of rivals" and pushback. The API route asks Claude when a key
 // is configured; everything here is the built-in fallback that works with no key.
 
-import type { BoardKey, NoteTag, PlainSummary, Pushback, TestPlan } from "./types";
+import type { BoardKey, NoteTag, Pushback } from "./types";
 
 export interface CoachNote {
   id: string;
@@ -10,7 +10,7 @@ export interface CoachNote {
 }
 
 export interface CoachRequest {
-  task: "rivals" | "scales" | "loops" | "testplan" | "plain" | "verdict";
+  task: "rivals" | "scales";
   /** The board's answer was set by the Decider: no rivals, no pushback. */
   locked?: boolean;
   board?: BoardKey;
@@ -38,13 +38,6 @@ export interface CoachResponse {
   rivals: RivalIdea[];
   pushback: Pushback[];
   scales?: ScaleIdea[];
-  plan?: string;
-  /** "testplan" task, Claude only. The client builds the built-in plan itself. */
-  testPlan?: Omit<TestPlan, "source">;
-  /** "plain" task, Claude only. The client builds the built-in summary itself. */
-  plain?: Omit<PlainSummary, "source">;
-  /** "verdict" task, Claude only: why, weak, test and pass. Names come from the sprint. */
-  verdict?: { why: string; weak: string; test: string; pass: string };
   error?: string;
 }
 
@@ -241,21 +234,6 @@ export function builtInScales(digest: string): ScaleIdea[] {
   ];
 }
 
-export function builtInLoops(digest: string): string {
-  const customer = field(digest, "Customer") || "your customer";
-  const bet = field(digest, "Top bet") || "the top bet";
-  return [
-    `Riskiest assumption: ${customer} will switch to ${bet}.`,
-    "",
-    "Loop 1 (this week): build a realistic fake of the top bet (clickable prototype or landing page) and a version of the backup.",
-    `Recruit 5 ${customer} and watch them try both, plus the gorilla, in one session each.`,
-    "Success signal: at least 3 of 5 ask to use it for real or leave an email, deposit or booking.",
-    "",
-    "Loop 2: fix what broke, change one differentiator if it didn't land, and test again.",
-    "Loop 3: test how people discover it (the first message, ad or link they'd see).",
-  ].join("\n");
-}
-
 function lowerFirst(s: string) {
   return s && !/^[A-Z]{2,}/.test(s) ? s[0].toLowerCase() + s.slice(1) : s;
 }
@@ -266,10 +244,8 @@ function cap(s: string) {
 
 export function builtInResponse(req: CoachRequest): CoachResponse {
   if (req.task === "scales") return { source: "built-in", rivals: [], pushback: [], scales: builtInScales(req.digest) };
-  if (req.task === "testplan" || req.task === "plain" || req.task === "verdict") return { source: "built-in", rivals: [], pushback: [] };
   // Decider input is not up for debate: nothing to propose, nothing to push back on.
   if (req.locked) return { source: "built-in", rivals: [], pushback: [] };
-  if (req.task === "loops") return { source: "built-in", rivals: [], pushback: [], plan: builtInLoops(req.digest) };
   const board = req.board ?? "customer";
   return {
     source: "built-in",

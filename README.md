@@ -5,58 +5,74 @@ Nick's ask (Teams, Dec 9): "Let's make the agent for the click book with all the
 Source: `source/Click Book/` (104 page screenshots of *Click* by Jake Knapp and John Zeratsky). The book stays read only. The agent paraphrases the method in its own words and never ships book text.
 
 ## The method in 10 lines
-1. Two days, a tiny team (max 5) including the Decider, one Facilitator. Can also run solo.
+1. A tiny team (max 5) including the Decider, one Facilitator. Can also run solo. The app sets no clock: spend as long as each step needs.
 2. Everything uses Note-and-Vote: everyone writes answers alone, all answers go up, silent voting, short debate if needed, then the Decider picks.
-3. Day 1 morning, Basics: customer, problem, advantages (one capability, one insight, one motivation), competitors (direct, substitutes, do nothing, plus the one "800-pound gorilla").
-4. Day 1 afternoon, Differentiation: score yourself vs competitors on the classic scales (fast, easy, cheap, focused, simple, integrated, automatic, smart), invent custom scales, vote, the Decider picks two.
+3. Basics: customer, problem, advantages (one capability, one insight, one motivation), competitors (direct, substitutes, do nothing, plus the one "800-pound gorilla").
+4. Differentiation: score yourself vs competitors on the classic scales (fast, easy, cheap, focused, simple, integrated, automatic, smart), invent custom scales, vote, the Decider picks two.
 5. Build a 2x2 differentiation chart from the two strongest scales, where you're alone in the top right and competitors are far away.
-6. Write 3-ish practical principles (how to deliver the differentiation, plus safeguards). 2x2 + principles = the Mini Manifesto. End of day 1.
-7. Day 2 morning, Approach: list 3 to 7 options (including "what if plan A fails" and other customers), write a one-page summary for each.
-8. Magic Lenses: plot every option on 4 charts (customer, pragmatic, growth, money), then 2 to 4 custom charts from the Decider's criteria, then on the day 1 differentiation 2x2.
+6. Write 3-ish practical principles (how to deliver the differentiation, plus safeguards). 2x2 + principles = the Mini Manifesto.
+7. Approach: list 3 to 7 options (including "what if plan A fails" and other customers), write a one-page summary for each.
+8. Magic Lenses: plot every option on 4 charts (customer, pragmatic, growth, money), then 2 to 4 custom charts from the Decider's criteria, then on the differentiation 2x2.
 9. Zoom out, look for the option that keeps winning. The Decider picks a top bet and a backup.
-10. Founding Hypothesis, one sentence: if we help [customer] solve [problem] with [approach], they will choose it over [competitors] because our solution is [differentiators]. Then test it with tiny loops (Design Sprints).
+10. Founding Hypothesis, one sentence: if we help [customer] solve [problem] with [approach], they will choose it over [competitors] because our solution is [differentiators]. The sprint ends here, with the scorecard. Next: test the hypothesis with a Design Sprint.
 
-## Agent steps (times from the book's checklist, all adjustable)
+## Agent steps
 
-Each day runs 10:00 to about 15:30 with two breaks, leaving room to run over before 16:00. The app shows the clock time for every step and a break screen when a break is due.
+No timeboxes, day labels or breaks: the steps run in order, grouped as in the book. Setup asks only for the project, the Decider and a short context; the customer and problem can be prefilled, and a sprint can run only the Differentiation or only the Approach part.
 
-| # | Step | What the agent does | Output | Time |
-|---|---|---|---|---|
-| 0 | Setup | Decider, team, format, a before-the-sprint checklist, the day plan and an offline note for everyone to send | Sprint plan | before |
-| 1 | Reset | The two working rules: get started not perfect, work alone together | Ground rules | 30 min |
-| 2 | Customer | Note-and-Vote (5 write, 5 vote, 5 debate if needed and pick) | 1 customer | 15 min |
-| 3 | Problem | Note-and-Vote | 1 problem | 15 min |
-| 4 | Advantages | Note-and-Vote in three groups; exactly one of each | Capability, insight, motivation | 15 min |
-| 5 | Competition | Note-and-Vote: direct, workarounds, do nothing; warns on an empty list | 3 to 5 + the gorilla | 15 min |
-| 6 | Basics one-pager | Fill-in page | Basics card | fill in |
-| | *Break* | | | 30 min |
-| 7 | Classic differentiators | Everyone scores the finished product on 8 scales | Scored sliders | 20 min |
-| 8 | Custom differentiators | Write own scales (20), then score them (10) | Custom sliders | 30 min |
-| 9 | Pick differentiators | Vote top 6, Decider picks 2 | 2 axes | 5 min |
-| | *Lunch* | | | 60 min |
-| 10 | 2x2 chart | Swap pairs until we're alone top right | Differentiation 2x2 | 45 min |
-| 11 | Principles | Note-and-Vote, then at most 5 min of group rewording | ~3 principles | 45 min |
-| 12 | Mini Manifesto | Fill-in page. End of Day 1 | Mini Manifesto | fill in |
-| 13 | Options | Note-and-Vote across kinds of path | 3 to 7 approaches | 30 min |
-| 14 | Approach summaries | Title, one-line why, a rough sketch | Summaries | 30 min |
-| | *Break* | | | 30 min |
-| 15 | Strengths | Letters and colours (10), then 1 to 4 labels per approach (20) | Labels | 30 min |
-| 16 | Magic Lenses | Set up 4 charts (15), place approaches one axis at a time (45) | 4 charts | 60 min |
-| | *Lunch* | | | 60 min |
-| 17 | Custom lenses | Vote on the labels and Decider picks 2 (5), build 2 to 4 charts (30), place on the Day 1 chart (10) | Custom charts | 45 min |
-| 18 | Decide | Zoom out (10), Decider picks (5) | Bet + backup | 15 min |
-| 19 | Founding Hypothesis | Fills the sentence from earlier picks; the scorecard stays empty, with the team's guess noted | Hypothesis | 15 min |
-| 20 | Test rounds | Round 1 tests the pitch; each round logs sessions, the ask and a scorecard | Test log | after |
+| # | Group | Step | Output |
+|---|---|---|---|
+| 0 | Setup | Setup: project, Decider, context | Project and Decider |
+| 1 | Setup | Reset: get started not perfect, work alone together | Ground rules |
+| 2 | Basics | Customer (Note-and-Vote) | 1 customer |
+| 3 | Basics | Problem (Note-and-Vote) | 1 problem |
+| 4 | Basics | Advantages, one of each kind | Capability, insight, motivation |
+| 5 | Basics | Competition: direct, workarounds, do nothing | 3 to 5 + the gorilla |
+| 6 | Basics | Basics one-pager | Basics card |
+| 7 | Differentiation | Classic differentiators | Scored sliders |
+| 8 | Differentiation | Custom differentiators | Custom sliders |
+| 9 | Differentiation | Pick differentiators | 2 axes |
+| 10 | Differentiation | 2x2 chart | Differentiation 2x2 |
+| 11 | Differentiation | Principles | ~3 principles |
+| 12 | Differentiation | Mini Manifesto | Mini Manifesto |
+| 13 | Approach | Options | 3 to 7 approaches |
+| 14 | Approach | Approach summaries | Summaries |
+| 15 | Approach | Strengths | Labels |
+| 16 | Approach | Magic Lenses | 4 charts |
+| 17 | Approach | Custom lenses + the 2x2 as a lens | Custom charts |
+| 18 | Approach | Decide | Bet + backup |
+| 19 | Hypothesis | Founding Hypothesis and scorecard. End of the sprint | Hypothesis + scorecard |
+
+The report's page 1 holds only what the sprint produced: the Founding Hypothesis, the top bet and backup with their one-line summaries, and the 2x2. It ends with one line: "Next: test the hypothesis with a Design Sprint."
 
 ## How it facilitates
-- Shows a suggested timebox for every step, but the user can stretch it, cut it, skip ahead or come back. Nothing is locked.
+- No clock: the user can skip ahead or come back to any step. Nothing is locked.
 - Asks the questions the method asks and pushes back on vague answers ("users" is not a customer, "better UX" is not a differentiator).
 - Solo mode: the agent plays the "team of rivals". It proposes alternative answers for each Note-and-Vote so one person still gets contrasting views, and the user is the Decider.
 - Team mode: each person answers alone on their own device, answers show anonymously, everyone votes, the Decider decides.
 - Keeps every earlier decision in context, so later steps (lenses, hypothesis) build on them.
 
 ## What you get at the end
-One Foundation Sprint doc per project: Basics, the differentiation 2x2, principles, Mini Manifesto, approach summaries, the lens charts, top bet and backup, and the Founding Hypothesis. Saved, reopenable, and any step can be redone.
+One Foundation Sprint report per project: Basics, the differentiation 2x2, principles, Mini Manifesto, approach summaries, the lens charts, top bet and backup, and the Founding Hypothesis with its scorecard. Saved, reopenable, and any step can be redone.
+
+## Running it
+
+```
+cd app && npm install && npm run dev   # http://localhost:3007
+npm test && npm run typecheck
+```
+
+Environment (`app/.env` locally, Project Settings → Environment Variables on Vercel):
+
+| Variable | Needed | Default | What it does |
+|---|---|---|---|
+| `ANTHROPIC_API_KEY` | For AI help | none | Without it the app runs on built-in prompts: no AI rivals, no web research. |
+| `CLAUDE_MODEL` | No | `claude-opus-5-5` | The facilitator: rival answers, pushback, custom scales. |
+| `CLAUDE_RESEARCH_MODEL` | No | `claude-opus-5-5` | Web research in Competition and the Magic Lenses. |
+| `AHREFS_API_KEY` | No | none | Adds traffic and search numbers to research. |
+| `NEXT_PUBLIC_TEAM_MODE` | No | off | `1` shows team mode in Setup. |
+
+There are no cheap helper calls left (the test plan, verdict and plain-English summary calls were removed), so there is no separate fast-model setting.
 
 ## Build plan
 1. Step 1 (this file): the method mapped into agent steps, plus questions for Nick.
@@ -67,5 +83,5 @@ One Foundation Sprint doc per project: Basics, the differentiation 2x2, principl
 1. Who runs it first: one person solo (you or me), or a full team with a Decider at the same time? This decides if team mode is in v1.
 2. Where should it live: its own small Argo 34 web app, or inside Claude as a project or skill?
 3. Should the agent research competitors on the web during the Competition step and the lenses, or only use what the team knows?
-4. Stop at the Founding Hypothesis for v1, or include the "tiny loops" test plan after it?
+4. Stop at the Founding Hypothesis for v1, or include the "tiny loops" test plan after it? (Answered Dec 15: stop at the hypothesis and scorecard; testing is a later Design Sprint.)
 5. Which project goes first through it: Closish (as planned), or another one you care about more right now?

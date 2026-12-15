@@ -32,11 +32,11 @@ export default function Home() {
     <main className="home">
       <h1>Foundation Sprint</h1>
       <p className="lead">
-        A guided version of the two-day Foundation Sprint. You decide; the facilitator keeps time, asks the questions, argues
-        the other side, and assembles everything into a Founding Hypothesis.
+        A guided Foundation Sprint: Basics, Differentiation, Approach and the Founding Hypothesis. You are the Decider;
+        the facilitator asks the questions, argues the other side, and assembles your picks into one sentence.
       </p>
       <div className="composer big">
-        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Project name, e.g. Closish" onKeyDown={(e) => e.key === "Enter" && create()} aria-label="Project name" />
+        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Project name" onKeyDown={(e) => e.key === "Enter" && create()} aria-label="Project name" />
         <button className="primary" onClick={create}>Start a sprint</button>
         <button onClick={() => file.current?.click()}>Import JSON</button>
         <input ref={file} type="file" accept="application/json" hidden onChange={async (e) => {

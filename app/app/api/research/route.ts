@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod/v4";
+import { RESEARCH_MODEL as MODEL } from "@/lib/models";
 import { ahrefsEnabled, keywordStats, siteStats } from "@/lib/ahrefs";
 import { approachLetter, approachList, collectSources, domainOf, researchNotes, sourceList, toIndexes, type ResearchBlock, type ResearchRequest } from "@/lib/research";
 import type { ApproachEvidence, CompetitorFinding, ResearchResult } from "@/lib/types";
@@ -9,7 +10,6 @@ export const runtime = "nodejs";
 // Web research takes a while: several searches, then a second pass to structure it.
 export const maxDuration = 300;
 
-const MODEL = process.env.CLAUDE_RESEARCH_MODEL || process.env.CLAUDE_MODEL || "claude-haiku-5-5";
 
 const SYSTEM = `You are the research assistant for a Foundation Sprint, a workshop where a founder decides who a new product is for, what problem it solves, who it competes with and which approach to bet on.
 

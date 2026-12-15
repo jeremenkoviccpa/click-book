@@ -17,11 +17,10 @@ export function newSprint(name = "Untitled sprint"): Sprint {
     name,
     createdAt: now,
     updatedAt: now,
-    setup: { project: name, decider: "", team: "", mode: "solo", format: "two-day", context: "" },
+    setup: { project: name, decider: "", team: "", mode: "solo", context: "" },
     participants: [],
     current: 0,
     status,
-    timers: {},
     boards: {
       customer: emptyBoard(),
       problem: emptyBoard(),
@@ -42,7 +41,6 @@ export function newSprint(name = "Untitled sprint"): Sprint {
     backup: null,
     decisionNote: "",
     hypothesis: { overrides: {}, scorecard: {} },
-    loops: "",
     strengths: {},
     decided: {},
     stepsVersion: STEPS_VERSION,
@@ -50,24 +48,29 @@ export function newSprint(name = "Untitled sprint"): Sprint {
 }
 
 /**
- * Saves from before Strengths became step 15 number the later steps one lower. Shift their
- * status, timers and current step up by one so they land on the same steps.
+ * Bring an older save up to the current step numbering.
+ * v1 → v2: Strengths became step 15, so later steps move up by one.
+ * v2 → v3: the sprint ends at the Founding Hypothesis (step 19); the old test step 20 is gone.
  */
 export function migrateSteps(s: Sprint): Sprint {
-  if ((s.stepsVersion ?? 1) >= STEPS_VERSION) return s;
-  const shift = <T,>(rec: Record<number, T> | undefined, fill?: T): Record<number, T> => {
-    const out: Record<number, T> = {};
-    for (const [k, v] of Object.entries(rec ?? {})) out[Number(k) >= 15 ? Number(k) + 1 : Number(k)] = v;
-    if (fill !== undefined && out[15] === undefined) out[15] = fill;
-    return out;
-  };
-  return {
-    ...s,
-    status: shift(s.status, "todo" as const),
-    timers: shift(s.timers),
-    current: s.current >= 15 ? s.current + 1 : s.current,
-    stepsVersion: STEPS_VERSION,
-  };
+  const v = s.stepsVersion ?? 1;
+  if (v >= STEPS_VERSION) return s;
+  let status = { ...s.status };
+  let current = s.current;
+  if (v < 2) {
+    const shifted: Record<number, Sprint["status"][number]> = {};
+    for (const [k, st] of Object.entries(status)) shifted[Number(k) >= 15 ? Number(k) + 1 : Number(k)] = st;
+    if (shifted[15] === undefined) shifted[15] = "todo";
+    status = shifted;
+    if (current >= 15) current += 1;
+  }
+  const last = STEPS[STEPS.length - 1].n;
+  for (const k of Object.keys(status)) if (Number(k) > last) delete status[Number(k)];
+  if (current > last) {
+    current = last;
+    if (status[last] === "todo") status[last] = "active";
+  }
+  return { ...s, status, current, stepsVersion: STEPS_VERSION };
 }
 
 // ---------- selectors ----------

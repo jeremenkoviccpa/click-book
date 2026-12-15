@@ -1,6 +1,6 @@
 // Method constants: scales, lenses, tags, scorecard. Short method labels only.
 
-import type { AdvantageTag, CompetitorTag, Lens, OptionTag, PrincipleTag, Scale } from "./types";
+import type { AdvantageTag, CompetitorTag, Lens, OptionTag, PrincipleTag, Scale, ScoreAnswer } from "./types";
 
 export const CLASSIC_SCALES: Array<Pick<Scale, "id" | "left" | "right">> = [
   { id: "fast", left: "Slow", right: "Fast" },
@@ -85,6 +85,8 @@ export const SCORECARD: Array<{ id: string; q: string }> = [
   { id: "differentiation", q: "Right differentiation?" },
   { id: "click", q: "Does it click?" },
 ];
+
+export const ANSWER_TEXT: Record<ScoreAnswer, string> = { yes: "Yes", maybe: "Maybe", "not-yet": "Not yet" };
 
 /** Colours/letters for approaches on the lens charts. */
 // One colour per letter. Dropped approaches keep their letter, so a board can run past G:

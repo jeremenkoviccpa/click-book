@@ -4,7 +4,7 @@ import { builtInRivals, localPushback, looksLikeFeature, RULES } from "@/lib/coa
 import { applyDeciderPicks, checkPicks, decisionPoints, isDecided, isPicksFile, picksFile, statusLine } from "@/lib/decider";
 import { competitionGate, optionsGate, optionSpread, principlesGate, stepGate, strengthsGate } from "@/lib/gates";
 import { assembleHypothesis, SENTENCE_MAX_WORDS, shortenSlot, SLOT_MAX_WORDS } from "@/lib/hypothesis";
-import { overallStatus, pageStatus, alsoConsidered, ownerFor } from "@/lib/report";
+import { overallStatus, pageStatus, alsoConsidered } from "@/lib/report";
 import { migrateSteps, newSprint } from "@/lib/sprint";
 import { STEPS_VERSION, stepByKey } from "@/lib/steps";
 import { builtInStory, checkWhy, storyFor } from "@/lib/story";
@@ -44,8 +44,8 @@ describe("P0.1 coach prompt", () => {
     expect(route).toContain("for a project or company");
     expect(route).not.toContain("for a new product");
   });
-  it("says Day 2 options are company-level paths unless the setup says otherwise", () => {
-    expect(route).toMatch(/Day 2 options are different paths for the whole project/);
+  it("says approach options are company-level paths unless the setup says otherwise", () => {
+    expect(route).toMatch(/Approach options are different paths for the whole project/);
     expect(route).toMatch(/company and customer are settled/);
     expect(route).toMatch(/new-competitor/);
   });
@@ -209,7 +209,7 @@ describe("P0.5 Strengths", () => {
     expect(m.current).toBe(18);
     expect(m.status[16]).toBe("done");
     expect(m.status[18]).toBe("active");
-    expect(m.status[20]).toBe("done");
+    expect(m.status[20]).toBeUndefined(); // the old test step is gone: the sprint ends at 19
     expect(m.status[15]).toBe("todo");
     expect(migrateSteps(m)).toBe(m);
   });
@@ -279,12 +279,6 @@ describe("P1", () => {
   it("custom lenses explain 2 to 4 charts, the book's checklist count", () => {
     expect(stepByKey("customLenses")!.explain).toMatch(/two to four charts/);
   });
-  it("next-step owners can be typed over", () => {
-    const s = sprint();
-    expect(ownerFor(s, 0, "Ada")).toBe("Ada");
-    s.stepOwners = { 0: "Ada + Lin" };
-    expect(ownerFor(s, 0, "Ada")).toBe("Ada + Lin");
-  });
 });
 
 describe("drafted answers", () => {
@@ -316,21 +310,28 @@ describe("drafted answers", () => {
   });
 });
 
-describe("dated schedules", () => {
-  it("reads calendar dates and named owners", async () => {
-    const { parseDatedSchedule, nextSteps } = await import("@/lib/report");
-    const text = "Dec 16 to 18: Build the link map (Lin). Dec 19 to 21: Run five sessions (Ada + Lin). Dec 22: Score and decide (Ada).";
-    const items = parseDatedSchedule(text, new Date("2026-12-15T10:00:00Z"));
-    expect(items.map((i) => [i.text, i.owner])).toEqual([["Build the link map", "Lin"], ["Run five sessions", "Ada + Lin"], ["Score and decide", "Ada"]]);
+describe("the Decider at the screen", () => {
+  it("counts a solo Decider's own live picks as decided, with no stand-in", async () => {
+    const { madeByDecider, stepStatus } = await import("@/lib/decider");
     const s = sprint();
-    s.updatedAt = "2026-12-15T10:00:00Z";
-    s.testPlan = { source: "edited", assumption: "a", experiment: "b", versus: "c", recruit: "d", script: "e", signal: "f", schedule: text, next: "" };
-    const steps = nextSteps(s);
-    expect(steps.map((x) => [x.owner, x.date])).toEqual([
-      ["Lin", "Wed Dec 16 – Fri Dec 18"],
-      ["Ada + Lin", "Sat Dec 19 – Mon Dec 21"],
-      ["Ada", "Tue Dec 22"],
-    ]);
+    s.drafted = undefined;
+    s.decided = undefined;
+    s.setup.locked = undefined;
+    s.boards.customer.notes.push({ id: "cu1", text: "Parents cooking on weeknights", source: "me", votes: 0 });
+    s.boards.customer.picked = ["cu1"];
+    expect(madeByDecider(s, "customer")).toBe(true);
+    expect(madeByDecider(s, "problem")).toBe(s.boards.problem.picked.length > 0);
+    expect(stepStatus(s, "customer")?.text).toBe("Decided by Ada");
+    expect(pageStatus(s, "basics")?.text).not.toMatch(/Drafted/);
+  });
+  it("never treats drafted answers as the Decider's own", async () => {
+    const { madeByDecider } = await import("@/lib/decider");
+    const s = sprint();
+    s.boards.customer.notes.push({ id: "cu1", text: "Parents cooking on weeknights", source: "me", votes: 0 });
+    s.boards.customer.picked = ["cu1"];
+    s.setup.locked = undefined;
+    s.drafted = { customer: { by: "facilitator", at: "2026-12-15" } };
+    expect(madeByDecider(s, "customer")).toBe(false);
   });
 });
 
@@ -345,7 +346,7 @@ describe("first sentence", () => {
 
 describe("bullets", () => {
   it("keep an abbreviation inside its sentence", async () => {
-    const { toBullets } = await import("@/lib/verdict");
+    const { toBullets } = await import("@/lib/text");
     expect(toBullets("TikTok search (incl. Must Eat in SF) plus Google Maps, the way they do it today.")).toEqual(["TikTok search (incl. Must Eat in SF) plus Google Maps, the way they do it today."]);
     expect(toBullets("One thing. Two things. 3. Three")).toEqual(["One thing.", "Two things.", "Three"]);
   });

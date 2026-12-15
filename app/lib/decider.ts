@@ -192,10 +192,43 @@ export function isDrafted(s: Sprint, key: DecisionKey): boolean {
 
 export type DecisionState = "decided" | "drafted" | "proposed";
 
+/**
+ * Solo sprint run by the Decider themselves: the person at the screen is the Decider, so every
+ * pick they make is theirs. Not when anything was drafted for them or someone else stood in.
+ */
+export function deciderAtScreen(s: Sprint): boolean {
+  return s.setup.mode !== "team" && !s.setup.standIn?.trim() && !Object.keys(s.drafted ?? {}).length;
+}
+
+/** Whether a decision point has an answer in the sprint yet. */
+export function hasAnswer(s: Sprint, key: DecisionKey): boolean {
+  const d = decisionDef(key);
+  switch (key) {
+    case "customer":
+    case "problem":
+      return isLocked(s, key) || s.boards[key as "customer" | "problem"].picked.length > 0;
+    case "competitors":
+      return competitors(s).length > 0;
+    case "differentiators":
+      return !!s.axes[0] && !!s.axes[1];
+    case "criteria":
+      return s.pickedCriteria.length > 0;
+    case "bet":
+      return !!s.topBet;
+    default:
+      return !!d.board && s.boards[d.board].picked.length > 0;
+  }
+}
+
+/** Made by the Decider: in the packet, set up front, or picked live in a solo sprint they ran. */
+export function madeByDecider(s: Sprint, key: DecisionKey): boolean {
+  return isDecided(s, key) || (deciderAtScreen(s) && hasAnswer(s, key));
+}
+
 /** Decided when the Decider made every call; drafted when the rest are drafted answers; else proposed. */
 export function decisionState(s: Sprint, keys: DecisionKey[]): DecisionState {
-  if (keys.length && keys.every((k) => isDecided(s, k))) return "decided";
-  if (keys.length && keys.every((k) => isDecided(s, k) || isDrafted(s, k))) return "drafted";
+  if (keys.length && keys.every((k) => madeByDecider(s, k))) return "decided";
+  if (keys.length && keys.every((k) => madeByDecider(s, k) || isDrafted(s, k))) return "drafted";
   return "proposed";
 }
 
@@ -222,7 +255,7 @@ const STEP_DECISIONS: Record<string, DecisionKey[]> = {
   customer: ["customer"], problem: ["problem"], advantages: ["advantages"], competition: ["competitors"],
   pick: ["differentiators"], chart: ["differentiators"], principles: ["principles"], manifesto: ["principles"],
   options: ["options"], summaries: ["options"], strengths: ["options"],
-  lenses: ["criteria"], customLenses: ["criteria"], decide: ["bet"], hypothesis: ["bet"], test: ["bet"],
+  lenses: ["criteria"], customLenses: ["criteria"], decide: ["bet"], hypothesis: ["bet"],
 };
 
 /** Status for a step, or nothing when no Decider call sits behind it or nothing is set yet. */

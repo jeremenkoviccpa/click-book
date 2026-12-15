@@ -6,8 +6,6 @@ import { applyAxisOrder, chartFlags, diffPoints, rankAxisPairs, rankOnAxis } fro
 import { builtInResponse, localPushback, type CoachResponse, type ScaleIdea } from "@/lib/coach";
 import { assembleHypothesis, SENTENCE_MAX_WORDS, SLOT_LABELS, SLOT_MAX_WORDS, SLOT_SOURCE_STEP } from "@/lib/hypothesis";
 import { deciderName, isLocked, lockedText } from "@/lib/locked";
-import { builtInPlain, plainLines, plainProblems, sprintTerms, summaryDigest } from "@/lib/summary";
-import { builtInVerdict, VERDICT_MAX_WORDS, verdictDigest, verdictLines, verdictWordCount, type VerdictKey } from "@/lib/verdict";
 import { ADVANTAGE_TAGS, COMPETITOR_TAGS, OPTION_TAGS, PRINCIPLE_TAGS, SCORECARD } from "@/lib/method";
 import { isDecided } from "@/lib/decider";
 import { CUSTOM_LENS_MAX, optionSpread } from "@/lib/gates";
@@ -15,15 +13,12 @@ import { MAX_STRENGTHS, strengthLabels, suggestPlacement, suggestStrengths, unci
 import { approachTitle, builtInStory, checkWhy, STORY_PANELS, storyFor } from "@/lib/story";
 import { Storyboard } from "./Storyboard";
 import { advantage, approachColor, approachLetter, approaches, assignLetters, competitors, decisionsDigest, firstPick, gorilla, lensWins, noteText, pickedNotes, scaleById, uid } from "@/lib/sprint";
-import { liveSteps, suggestedMinutes, type StepDef } from "@/lib/steps";
-import { clock, dayPlan, dayTotals, DAY_END } from "@/lib/schedule";
-import { offlineMessage, READY_ITEMS, readyCount } from "@/lib/prep";
+import { PARTS, type StepDef } from "@/lib/steps";
+import { NEXT_LINE } from "@/lib/report";
 import { assignRole, canDecide, isTeam, MAX_TEAM, myScaleVotes, myScore, ROLE_LABEL, scaleVoteCounts, scorers, setScore, syncSetupNames, toggleScaleVote } from "@/lib/team";
 import type { HypothesisSlot, Lens, Role, Scale, Sprint } from "@/lib/types";
 import { NoteBoard } from "./NoteBoard";
-import { TestRounds } from "./TestRounds";
 import { ApproachResearch, CompetitionResearch } from "./Research";
-import { builtInTestPlan, TEST_PLAN_FIELDS, testPlanText, weakestParts } from "@/lib/testplan";
 import { researchDigest } from "@/lib/research";
 import { Quad, type QuadPoint } from "./Quad";
 import { coach, useMe, type Update } from "./useSprint";
@@ -54,7 +49,6 @@ export function StepBody({ step, ...p }: P & { step: StepDef }) {
     case "customLenses": return <CustomLenses {...p} />;
     case "decide": return <Decide {...p} />;
     case "hypothesis": return <Hypothesis {...p} />;
-    case "test": return <FirstTest {...p} />;
   }
 }
 
@@ -73,103 +67,37 @@ function Setup({ sprint, update }: P) {
       d.setup = { ...d.setup, ...patch };
       if (patch.project !== undefined) d.name = patch.project || "Untitled sprint";
     });
-  const total = suggestedMinutes(s.format);
+  const prefilled = !!(s.locked?.customer?.trim() || s.locked?.problem?.trim());
+  const part = s.part ?? "all";
   return (
     <div className="form">
-      <label>Project<input value={s.project} onChange={(e) => set({ project: e.target.value })} placeholder="e.g. Closish" /></label>
-      <label>One-line context (optional; helps the rivals)
-        <textarea value={s.context} onChange={(e) => set({ context: e.target.value })} rows={2} placeholder="What exists today, what you're unsure about" />
+      <label>Project<input value={s.project} onChange={(e) => set({ project: e.target.value })} placeholder="The company or product this sprint is for" /></label>
+      {s.mode !== "team" && <label>Decider<input value={s.decider} onChange={(e) => set({ decider: e.target.value })} placeholder="Who has the final say? If it's you, your name" /></label>}
+      <label>Context (optional, a few lines)
+        <textarea value={s.context} onChange={(e) => set({ context: e.target.value })} rows={3} placeholder="What exists today and what you're unsure about. The facilitator reads this before every step." />
       </label>
-      {s.mode === "solo" && <label>Decider<input value={s.decider} onChange={(e) => set({ decider: e.target.value })} placeholder="Who has the final say?" /></label>}
-      <fieldset>
-        <legend>Already decided by the Decider (optional)</legend>
-        <p className="muted small">If the Decider has already said who it's for or what the problem is, write it here in their words. Steps 2 and 3 then use it as is: no rival answers, no rewording, and everything after builds on it.</p>
-        <label>Customer<textarea rows={2} value={s.locked?.customer ?? ""} onChange={(e) => set({ locked: { ...s.locked, customer: e.target.value } })} placeholder="Leave empty to decide it in step 2" /></label>
-        <label>Problem<textarea rows={2} value={s.locked?.problem ?? ""} onChange={(e) => set({ locked: { ...s.locked, problem: e.target.value } })} placeholder="Leave empty to decide it in step 3" /></label>
-        <label>Picks made by someone else? (optional)<input value={s.standIn ?? ""} onChange={(e) => set({ standIn: e.target.value })} placeholder="e.g. proposals drafted by the facilitator, for the Decider to review" /></label>
-      </fieldset>
-      <fieldset>
-        <legend>Mode</legend>
-        <label className="radio"><input type="radio" checked={s.mode === "solo"} onChange={() => set({ mode: "solo" })} /> Solo: I'm the Decider and the agent plays the team of rivals</label>
-        {(TEAM_ENABLED || s.mode === "team") && (
+      {(TEAM_ENABLED || s.mode === "team") && (
+        <fieldset>
+          <legend>Mode</legend>
+          <label className="radio"><input type="radio" checked={s.mode === "solo"} onChange={() => set({ mode: "solo" })} /> Solo: I'm the Decider and the facilitator plays the team of rivals</label>
           <label className="radio"><input type="radio" checked={s.mode === "team"} onChange={() => set({ mode: "team" })} /> Team: up to {MAX_TEAM} people, each on their own screen, with one Decider</label>
-        )}
-      </fieldset>
+        </fieldset>
+      )}
       {s.mode === "team" && <Roster sprint={sprint} update={update} />}
-      <fieldset>
-        <legend>Format</legend>
-        {([
-          ["two-day", "Two days: the full sprint"],
-          ["one-day", "One day: Basics done beforehand as homework"],
-          ["differentiation", "Day 1 only: when the approach is already fixed"],
-          ["opportunity", "Day 2 only: comparing approaches for a known product"],
-        ] as const).map(([v, label]) => (
-          <label key={v} className="radio"><input type="radio" checked={s.format === v} onChange={() => set({ format: v })} /> {label}</label>
+      <details className="setup-more" open={prefilled}>
+        <summary>Already know the customer or the problem? (optional)</summary>
+        <p className="muted small">Write them here in the Decider's own words. Steps 2 and 3 then use them as they are: no rival answers, no rewording, and everything after builds on them. Leave empty to decide them in the sprint.</p>
+        <label>Customer<textarea rows={2} value={s.locked?.customer ?? ""} onChange={(e) => set({ locked: { ...s.locked, customer: e.target.value } })} placeholder="Who you're building for" /></label>
+        <label>Problem<textarea rows={2} value={s.locked?.problem ?? ""} onChange={(e) => set({ locked: { ...s.locked, problem: e.target.value } })} placeholder="What's wrong for them today" /></label>
+      </details>
+      <details className="setup-more" open={part !== "all"}>
+        <summary>Run only part of the sprint (optional)</summary>
+        {PARTS.map((x) => (
+          <label key={x.part} className="radio"><input type="radio" checked={part === x.part} onChange={() => set({ part: x.part })} /> {x.label}</label>
         ))}
-      </fieldset>
-      <p className="muted">
-        Suggested working time for this format: about {Math.round(total / 6) / 10} hours across {liveSteps(s.format).length} steps, plus breaks. Every timer can be stretched, cut or ignored, and any step can be skipped and revisited.
-      </p>
-      <DayPlanTable sprint={sprint} />
-      <BeforeTheSprint sprint={sprint} update={update} />
+        <p className="muted small">Steps outside the part you pick stay open in the sidebar if you need them.</p>
+      </details>
     </div>
-  );
-}
-
-/** The days as a timetable, with breaks, so the team can block the right hours. */
-function DayPlanTable({ sprint }: { sprint: Sprint }) {
-  const days = dayPlan(sprint.setup.format);
-  return (
-    <fieldset>
-      <legend>The schedule</legend>
-      <div className="dayplan">
-        {days.map((d) => {
-          const tot = dayTotals(d);
-          return (
-            <div key={d.day} className="dayplan-day">
-              <h4>{days.length > 1 ? `Day ${d.day}` : "The day"} <span className="muted small">{clock(d.start)} to {clock(d.end)} · {Math.round(tot.work / 6) / 10} h of work, {tot.breaks} min of breaks</span></h4>
-              <table>
-                <tbody>
-                  {d.items.map((it, i) => it.kind === "step" ? (
-                    <tr key={i}><td className="when">{clock(it.start)}</td><td>{it.step.title}</td><td className="muted small">{it.step.minutes ? `${it.step.minutes} min` : "fill in"}</td></tr>
-                  ) : (
-                    <tr key={i} className="brk"><td className="when">{clock(it.start)}</td><td>{it.brk.label}</td><td className="muted small">{it.end - it.start} min</td></tr>
-                  ))}
-                </tbody>
-              </table>
-              {d.end > DAY_END && <div className="flag warn">! This runs past 16:00. Cut talk where it isn't helping, or split it over two days.</div>}
-            </div>
-          );
-        })}
-      </div>
-      <p className="muted small">Times are a guide. Each day aims to finish by 15:30 so there's room to run over; take a break every 60 to 90 minutes.</p>
-    </fieldset>
-  );
-}
-
-/** What has to be true before Day 1, and the offline note everyone sends. */
-function BeforeTheSprint({ sprint, update }: { sprint: Sprint; update: Update }) {
-  const s = sprint.setup;
-  const msg = offlineMessage(sprint);
-  return (
-    <fieldset>
-      <legend>Before the sprint ({readyCount(sprint)}/{READY_ITEMS.length})</legend>
-      {READY_ITEMS.map((r) => (
-        <label key={r.id} className="check ready">
-          <input type="checkbox" checked={!!s.ready?.[r.id]} onChange={(e) => update((d) => { d.setup.ready = { ...(d.setup.ready ?? {}), [r.id]: e.target.checked }; })} />
-          <span><strong>{r.label}</strong> <span className="muted small">{r.why}</span></span>
-        </label>
-      ))}
-      <div className="row">
-        <label className="small">Sprint days<input value={s.dates ?? ""} placeholder="e.g. Tue 16 and Wed 17 Dec" onChange={(e) => update((d) => { d.setup.dates = e.target.value; })} /></label>
-        <label className="small">For anything urgent, contact<input value={s.urgentContact ?? ""} placeholder="Name and how to reach them" onChange={(e) => update((d) => { d.setup.urgentContact = e.target.value; })} /></label>
-      </div>
-      <div className="card offline">
-        <div className="muted small">Offline note: send it to everyone you work with, and use it as your out-of-office</div>
-        <p>{msg}</p>
-        <button onClick={() => navigator.clipboard?.writeText(msg)}>Copy note</button>
-      </div>
-    </fieldset>
   );
 }
 
@@ -223,10 +151,10 @@ function Roster({ sprint, update }: { sprint: Sprint; update: Update }) {
 function Reset() {
   return (
     <div className="cards">
-      <div className="card"><h3>Get started, not perfect</h3><p>Today's answers are guesses you'll test next week. A clear wrong answer teaches you more than a vague right one.</p></div>
+      <div className="card"><h3>Get started, not perfect</h3><p>These answers are guesses you'll test later. A clear wrong answer teaches you more than a vague right one.</p></div>
       <div className="card"><h3>Work alone, together</h3><p>Write your own answers before you see anyone else's, including the rivals'. Then compare, vote quietly and let the Decider choose.</p></div>
       <div className="card"><h3>The Decider decides</h3><p>Votes and rival opinions are advice. When it's time to choose, one person picks and the sprint moves on.</p></div>
-      <div className="card"><h3>Time is a guide</h3><p>Each step shows a suggested timebox. Add minutes when the discussion is useful, and skip ahead when it isn't.</p></div>
+      <div className="card"><h3>Take the time it needs</h3><p>Spend longer where the discussion is useful and move on where it isn't. Any step can be skipped and revisited.</p></div>
     </div>
   );
 }
@@ -837,7 +765,7 @@ function CustomLenses({ sprint, update, go }: P) {
   const y = scaleById(sprint, sprint.axes[1]);
   return (
     <>
-      <h3>1 · Review the labels, vote, Decider picks two <span className="muted small">5 min</span></h3>
+      <h3>1 · Review the labels, vote, Decider picks two</h3>
       <p className="muted small">What has to be true for this to click? Start from the strengths labels, add the scary risks, then give your dots quietly to the ones that matter most.</p>
       {fromStrengths.length > 0 && (
         <div className="scale-chips">
@@ -862,7 +790,7 @@ function CustomLenses({ sprint, update, go }: P) {
       </div>
       <p className="muted small">{criteriaLocked ? `Picked by ${deciderName(sprint)} · locked.` : `Decider: pick the two that matter most (${picked.length}/2). Votes are advice; the Decider can pick any.`} The two picks become the axes of your first chart.</p>
 
-      <h3>2 · Build your own charts <span className="muted small">30 min · {customCount} of 2 to {CUSTOM_LENS_MAX}</span></h3>
+      <h3>2 · Build your own charts <span className="muted small">{customCount} of 2 to {CUSTOM_LENS_MAX}</span></h3>
       <p className="muted small">Place the approaches, adjust the axes until the chart feels right, then name it. Repeat with another risk or criterion.</p>
       <button className="primary" onClick={() => update((d) => { d.lenses.push(customCount === 0 ? lensFrom(d.pickedCriteria[0], d.pickedCriteria[1]) : lensFrom()); })} disabled={customCount >= CUSTOM_LENS_MAX}>
         + Add a chart{customCount === 0 && picked.length === 2 ? " from the two picks" : ""}{customCount >= CUSTOM_LENS_MAX ? ` (${CUSTOM_LENS_MAX} is the most)` : ""}
@@ -872,11 +800,11 @@ function CustomLenses({ sprint, update, go }: P) {
         {sprint.lenses.filter((l) => !l.builtin).map((l) => <LensEditor key={l.id} sprint={sprint} update={update} lens={l} />)}
       </div>
 
-      <h3>3 · Try the Day 1 chart <span className="muted small">10 min</span></h3>
+      <h3>3 · Try the differentiation chart</h3>
       {x && y ? (
         <div className="lens-grid">
           <div className="lens card">
-            <div className="lens-head"><strong>Day 1 lens: {x.right} × {y.right}</strong><span className="muted small">Your differentiation 2x2</span></div>
+            <div className="lens-head"><strong>Differentiation lens: {x.right} × {y.right}</strong><span className="muted small">Your differentiation 2x2</span></div>
             <Quad xLow={x.left} xHigh={x.right} yLow={y.left} yHigh={y.right} size={340}
               points={optionPoints(sprint, sprint.diffLensPositions)}
               onMove={(id, vx, vy) => update((d) => { d.diffLensPositions[id] = { x: vx, y: vy }; })} />
@@ -894,7 +822,7 @@ function CustomLenses({ sprint, update, go }: P) {
             </details>
           </div>
         </div>
-      ) : <Missing what="The Day 1 chart" step={10} go={go} />}
+      ) : <Missing what="The differentiation chart" step={10} go={go} />}
     </>
   );
 }
@@ -916,7 +844,7 @@ function Decide({ sprint, update, go }: P) {
         {sprint.lenses.map((l) => (
           <Quad key={l.id} title={l.name} xLow={l.x.low} xHigh={l.x.high} yLow={l.y.low} yHigh={l.y.high} points={optionPoints(sprint, l.positions)} size={240} compact />
         ))}
-        {x && y && <Quad title={`Day 1: ${x.right} × ${y.right}`} xLow={x.left} xHigh={x.right} yLow={y.left} yHigh={y.right} points={optionPoints(sprint, sprint.diffLensPositions)} size={240} compact />}
+        {x && y && <Quad title={`2x2: ${x.right} × ${y.right}`} xLow={x.left} xHigh={x.right} yLow={y.left} yHigh={y.right} points={optionPoints(sprint, sprint.diffLensPositions)} size={240} compact />}
       </div>
       <h3>Pattern</h3>
       <table className="wins">
@@ -998,12 +926,8 @@ function Hypothesis({ sprint, update, go }: P) {
         ))}
       </div>
       <h3>Scorecard</h3>
-      <p className="muted small">
-        The real scorecard stays empty when the sprint ends: only customers can answer it, round by round, in the next step.
-        For now, mark your <strong>guess</strong> so the first round aims at the part you're least sure of.
-      </p>
+      <p className="muted small">Answer each question honestly for the hypothesis as it stands.</p>
       <div className="scorecard">
-        <div className="sc-row sc-head"><span /><span className="muted small">Our guess before testing</span></div>
         {SCORECARD.map((q) => (
           <div key={q.id} className="sc-row">
             <span>{q.q}</span>
@@ -1017,156 +941,11 @@ function Hypothesis({ sprint, update, go }: P) {
       </div>
       <div className="row">
         <button onClick={() => navigator.clipboard?.writeText(h.sentence)}>Copy sentence</button>
-        <Link className="btn" href={`/sprint/${sprint.id}/review`}>Decider review packet</Link>
+        {sprint.drafted && Object.keys(sprint.drafted).length > 0 && <Link className="btn" href={`/sprint/${sprint.id}/review`}>Decider review packet</Link>}
         <Link className="btn primary" href={`/sprint/${sprint.id}/report`}>Sprint report (PDF)</Link>
         <Link className="btn" href={`/sprint/${sprint.id}/print`}>One-pager</Link>
       </div>
-    </div>
-  );
-}
-
-const ANSWER_LABEL = { yes: "yes", maybe: "maybe", "not-yet": "not yet", unset: "unanswered" } as const;
-
-function FirstTest({ sprint, update }: P) {
-  const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState("");
-  const h = assembleHypothesis(sprint);
-  const plan = sprint.testPlan;
-  const weakest = weakestParts(sprint).slice(0, 2);
-  const card = sprint.hypothesis.scorecard;
-  const gen = async () => {
-    setBusy(true);
-    setNote("");
-    const fallback = builtInTestPlan(sprint);
-    // Edited hypothesis slots and the scorecard come first; research adds facts if there is any.
-    const digest = [
-      `Founding hypothesis: ${h.sentence}`,
-      `Customer: ${h.slots.customer}`,
-      `Top bet: ${h.slots.approach}`,
-      `Backup: ${noteText(sprint, "options", sprint.backup)}`,
-      `Scorecard: ${SCORECARD.map((q) => `${q.q} ${card[q.id] ?? "unanswered"}`).join("; ")}`,
-      `Least sure about (built-in guess): ${fallback.assumption}`,
-      decisionsDigest(sprint),
-      researchDigest(sprint.research),
-    ].filter(Boolean).join("\n");
-    const body = { task: "testplan", notes: [], digest };
-    const r = await coach<CoachResponse>(body);
-    const fromClaude = r?.source === "claude" && r.testPlan;
-    if (!fromClaude) setNote(r?.error ?? "Drafted with built-in prompts. Add the API key for a plan written by Claude.");
-    update((d) => { d.testPlan = fromClaude ? { ...r!.testPlan!, source: "claude" } : fallback; });
-    setBusy(false);
-  };
-  const set = (k: keyof Omit<NonNullable<Sprint["testPlan"]>, "source">, v: string) =>
-    update((d) => { d.testPlan = { ...(d.testPlan ?? builtInTestPlan(d)), [k]: v, source: "edited" }; });
-  return (
-    <div className="form">
-      {plan && <VerdictEditor sprint={sprint} update={update} />}
-      <blockquote className="hypothesis small">{h.sentence}</blockquote>
-      <p className="muted small">
-        Weakest on the scorecard: {weakest.map((id) => `${SCORECARD.find((q) => q.id === id)?.q} (${ANSWER_LABEL[card[id] ?? "unset"]})`).join(", ")}.
-        {Object.keys(card).length === 0 && " Mark your guess on the Founding Hypothesis step to aim the first round better."}
-      </p>
-      <div className="row">
-        <button className="accent" onClick={gen} disabled={busy}>{busy ? "Drafting…" : plan ? "Draft again" : "Draft round 1"}</button>
-        {plan && <button onClick={() => navigator.clipboard?.writeText(testPlanText(plan))}>Copy plan</button>}
-        {plan && <span className="muted small">{plan.source === "claude" ? "Drafted by Claude" : plan.source === "edited" ? "Edited" : "Built-in draft"}</span>}
-      </div>
-      {note && <div className="muted small">{note}</div>}
-      {!plan && sprint.loops && <div className="card"><div className="muted small">Earlier notes</div><pre className="pre">{sprint.loops}</pre></div>}
-      {plan && (
-        <label className="small">Who runs the test sessions (shares prep and follow-up with {sprint.setup.decider || "the Decider"})
-          <input value={sprint.setup.testLead ?? ""} placeholder={sprint.setup.decider || "Name"} onChange={(e) => update((d) => { d.setup.testLead = e.target.value; })} />
-        </label>
-      )}
-      {plan && (
-        <div className="testplan">
-          {TEST_PLAN_FIELDS.map((f) => (
-            <label key={f.key}>{f.label}
-              <textarea rows={f.rows} value={plan[f.key]} onChange={(e) => set(f.key, e.target.value)} />
-            </label>
-          ))}
-        </div>
-      )}
-      {plan && <PlainSummaryEditor sprint={sprint} update={update} />}
-      <TestRounds sprint={sprint} update={update} />
-    </div>
-  );
-}
-
-/** The six-line verdict that opens the one-pager and this step: read this, skip the rest. */
-function VerdictEditor({ sprint, update }: { sprint: Sprint; update: Update }) {
-  const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState("");
-  const lines = verdictLines(sprint);
-  const words = verdictWordCount(sprint);
-  const gen = async () => {
-    setBusy(true);
-    setNote("");
-    const r = await coach<CoachResponse>({ task: "verdict", notes: [], digest: verdictDigest(sprint) });
-    const ok = r?.source === "claude" && r.verdict;
-    if (!ok) setNote(r?.error ?? "Built from your decisions. Add the API key for a version written by Claude.");
-    update((d) => {
-      const base = builtInVerdict(d);
-      d.verdict = ok ? { ...base, ...r!.verdict!, source: "claude" } : { ...base, source: "built-in" };
-    });
-    setBusy(false);
-  };
-  const set = (k: VerdictKey, v: string) =>
-    update((d) => { d.verdict = { ...(d.verdict ?? { ...builtInVerdict(d), source: "built-in" }), [k]: v, source: "edited" }; });
-  return (
-    <div className="card verdict-card">
-      <h3>Verdict</h3>
-      <p className="muted small">What gets read first, on screen and on page 1 of the PDF. One line each, {VERDICT_MAX_WORDS} words at most.</p>
-      <div className="row">
-        <button onClick={gen} disabled={busy}>{busy ? "Writing…" : sprint.verdict ? "Write again" : "Write the verdict"}</button>
-        <span className={`small ${words > VERDICT_MAX_WORDS ? "warn" : "muted"}`}>{words} of {VERDICT_MAX_WORDS} words</span>
-      </div>
-      {note && <div className="muted small">{note}</div>}
-      {lines.map((l) => (
-        <label key={l.key} className="verdict-line">{l.label}
-          <textarea rows={l.text.length > 80 ? 2 : 1} value={l.text} onChange={(e) => set(l.key, e.target.value)} />
-        </label>
-      ))}
-      {lines.filter((l) => l.key !== "bet" && l.key !== "backup" && sprintTerms(l.text).length).map((l) => (
-        <div key={l.key} className="flag warn">! {l.label} uses "{sprintTerms(l.text).join('", "')}". Say it the way you'd tell a friend.</div>
-      ))}
-    </div>
-  );
-}
-
-/** The no-jargon summary that heads the print view, for people who weren't in the room. */
-function PlainSummaryEditor({ sprint, update }: { sprint: Sprint; update: Update }) {
-  const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState("");
-  const lines = plainLines(sprint);
-  const problems = plainProblems(sprint);
-  const gen = async () => {
-    setBusy(true);
-    setNote("");
-    const r = await coach<CoachResponse>({ task: "plain", notes: [], digest: summaryDigest(sprint) });
-    const ok = r?.source === "claude" && r.plain;
-    if (!ok) setNote(r?.error ?? "Built from your decisions. Add the API key for a version written by Claude.");
-    update((d) => { d.plain = ok ? { ...r!.plain!, source: "claude" } : { ...builtInPlain(d), source: "built-in" }; });
-    setBusy(false);
-  };
-  const set = (k: "build" | "why" | "test" | "pass", v: string) =>
-    update((d) => { d.plain = { ...(d.plain ?? { ...builtInPlain(d), source: "built-in" }), [k]: v, source: "edited" }; });
-  return (
-    <div className="card">
-      <h3>In plain English</h3>
-      <p className="muted small">The first thing on the one-pager, for people who weren't in the room. Who it's for and the problem come straight from steps 2 and 3.</p>
-      <div className="row">
-        <button onClick={gen} disabled={busy}>{busy ? "Writing…" : sprint.plain ? "Write again" : "Write the plain-English summary"}</button>
-      </div>
-      {note && <div className="muted small">{note}</div>}
-      {lines.map((l) =>
-        l.key === "who" || l.key === "problem" ? (
-          <p key={l.key} className="small"><b>{l.label}:</b> {l.text}</p>
-        ) : (
-          <label key={l.key}>{l.label}<input value={l.text} onChange={(e) => set(l.key as "build" | "why" | "test" | "pass", e.target.value)} /></label>
-        ),
-      )}
-      {problems.map((p) => <div key={p.key} className="flag warn">! "{p.terms.join('", "')}" is a workshop word. Say it the way you'd tell a friend.</div>)}
+      <p className="next-line"><strong>{NEXT_LINE}.</strong></p>
     </div>
   );
 }

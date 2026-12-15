@@ -289,35 +289,14 @@ export function NoteBoard({ board, sprint, update, tags, pick, gorilla, placehol
   );
 }
 
-/** Minutes and seconds left on a short clock that started at `at`. */
-function useLeft(at: number | undefined, minutes: number): number {
-  const [now, setNow] = useState(Date.now());
-  useEffect(() => {
-    if (!at) return;
-    const i = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(i);
-  }, [at]);
-  return at ? at + minutes * 60_000 - now : 0;
-}
-
-const mmss = (ms: number) => {
-  const t = Math.max(0, Math.round(ms / 1000));
-  return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
-};
-
-export const DEBATE_MIN = 5;
-export const REWORD_MIN = 5;
-
 /**
- * The Decider's short debate (only when they're unsure, only about the top notes) and the
- * 5-minute cap on rewording picks as a group.
+ * The Decider's short debate (only when they're unsure, only about the top notes) and a brief
+ * round of rewording the picks as a group. No clocks: the Decider ends each one.
  */
 function DecideTools({ sprint, board, update, decider, driver, reword }: {
   sprint: Sprint; board: BoardKey; update: Update; decider: boolean; driver: boolean; reword: boolean;
 }) {
   const b = sprint.boards[board];
-  const debateLeft = useLeft(b.debateAt, DEBATE_MIN);
-  const rewordLeft = useLeft(b.rewordAt, REWORD_MIN);
   const top = [...b.notes].filter((n) => n.votes > 0).sort((x, y) => y.votes - x.votes).slice(0, 3);
   const set = (f: (bd: typeof b) => void) => update((d) => f(d.boards[board]));
   const showDebate = decider && b.notes.length > 1;
@@ -326,21 +305,22 @@ function DecideTools({ sprint, board, update, decider, driver, reword }: {
   return (
     <div className="decide-tools">
       {b.debateAt ? (
-        <div className={`mini-clock ${debateLeft <= 0 ? "over" : ""}`}>
-          <strong>Short debate · {debateLeft > 0 ? `${mmss(debateLeft)} left` : "time's up, the Decider picks now"}</strong>
-          <span className="muted small"> Talk only about the top notes{top.length ? `: ${top.map((n) => `“${n.text}”`).join(", ")}` : ""}.</span>
+        <div className="mini-clock">
+          <strong>Short debate</strong>
+          <span className="muted small"> Talk only about the top notes{top.length ? `: ${top.map((n) => `“${n.text}”`).join(", ")}` : ""}, then the Decider picks.</span>
           {decider && <button className="link small" onClick={() => set((bd) => { bd.debateAt = undefined; })}>End debate</button>}
         </div>
       ) : showDebate && (
-        <button onClick={() => set((bd) => { bd.debateAt = Date.now(); })} title="Only if you're unsure. A few minutes, top notes only.">Unsure? Call a {DEBATE_MIN}-minute debate</button>
+        <button onClick={() => set((bd) => { bd.debateAt = Date.now(); })} title="Only if you're unsure. Top notes only.">Unsure? Call a short debate</button>
       )}
       {b.rewordAt ? (
-        <div className={`mini-clock ${rewordLeft <= 0 ? "over" : ""}`}>
-          <strong>Rewording together · {rewordLeft > 0 ? `${mmss(rewordLeft)} left` : "time's up: keep the wording you have and move on"}</strong>
+        <div className="mini-clock">
+          <strong>Rewording together</strong>
+          <span className="muted small"> Keep it brief: past a few tweaks, group wordsmithing stops helping.</span>
           {driver && <button className="link small" onClick={() => set((bd) => { bd.rewordAt = undefined; })}>Done</button>}
         </div>
       ) : showReword && (
-        <button onClick={() => set((bd) => { bd.rewordAt = Date.now(); })} title="Group wordsmithing pays off for a few minutes, then stops helping.">Reword together ({REWORD_MIN} min at most)</button>
+        <button onClick={() => set((bd) => { bd.rewordAt = Date.now(); })} title="Group wordsmithing pays off briefly, then stops helping.">Reword together</button>
       )}
     </div>
   );

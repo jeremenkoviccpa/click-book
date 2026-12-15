@@ -110,7 +110,7 @@ export function customLensGate(s: Sprint): GateResult {
   if (custom < 1 || custom > CUSTOM_LENS_MAX) blocks.push(`Build ${CUSTOM_LENS_MIN} to ${CUSTOM_LENS_MAX} custom charts (now ${custom}).`);
   else if (custom < CUSTOM_LENS_MIN) warns.push(`Only ${custom} custom chart. Most teams need ${CUSTOM_LENS_MIN} to ${CUSTOM_LENS_MAX} to see a pattern; try one more from another risk.`);
   const placed = approaches(s).filter((o) => s.diffLensPositions[o.id]).length;
-  if (s.axes[0] && s.axes[1] && approaches(s).length && placed === 0) warns.push("Place the approaches on the Day 1 chart too: it's one more lens.");
+  if (s.axes[0] && s.axes[1] && approaches(s).length && placed === 0) warns.push("Place the approaches on the differentiation chart too: it's one more lens.");
   return { blocks, warns };
 }
 

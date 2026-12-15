@@ -177,14 +177,14 @@ export function ReviewView({ id }: { id: string }) {
             <li key={p.key}><b>{p.title}</b>: {p.decided ? `decided${p.setUpFront ? " before the sprint" : ""}` : p.later ? "after the lenses" : p.ask}</li>
           ))}
         </ol>
-        <p className="muted">Day 2 approaches are different paths for the whole company, not features of today’s app. Each has a one-page sketch at the end of this packet.</p>
-        <p><b>Sending it back.</b> Tick on the PDF and send a photo{s.setup.replyChannel ? `, reply in ${s.setup.replyChannel}` : ""}, or book a 45-minute call.</p>
+        <p className="muted">Approaches are different paths for the whole company, not features of today’s app. Each has a one-page sketch at the end of this packet.</p>
+        <p><b>Sending it back.</b> Tick on the PDF and send a photo{s.setup.replyChannel ? `, reply in ${s.setup.replyChannel}` : ""}, or book a short call.</p>
       </div>
     </Sheet>
   ));
   for (const p of points)
     pages.push((n, t) => (
-      <Sheet key={p.key} n={n} total={t} s={s} title={`${p.day === 1 ? "Day 1" : "Day 2"} · ${p.title}`} ask={p.ask}
+      <Sheet key={p.key} n={n} total={t} s={s} title={`${p.day === 1 ? "Basics and Differentiation" : "Approach"} · ${p.title}`} ask={p.ask}
         status={p.decided ? undefined : p.later ? "After the lenses" : p.drafted ? `Drafted, ${name} to confirm` : `Proposed, waiting for ${name}`}>
         <Point s={s} p={p} draft={draft[p.key]} set={setPick(p.key)} />
       </Sheet>

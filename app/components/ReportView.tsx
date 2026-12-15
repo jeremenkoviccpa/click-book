@@ -4,20 +4,19 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, type ReactNode } from "react";
 import { deciderName, firstSentence, isLocked } from "@/lib/locked";
-import { OPTION_TAGS, SCORECARD } from "@/lib/method";
-import { ANSWER_TEXT, overallReading, readRound, scoreHistory, scorecardStarted } from "@/lib/rounds";
+import { ANSWER_TEXT, OPTION_TAGS, SCORECARD } from "@/lib/method";
 import { strengthLabels } from "@/lib/strengths";
 import { assembleHypothesis } from "@/lib/hypothesis";
 import { storyFor } from "@/lib/story";
 import { Storyboard } from "./Storyboard";
 import {
-  alsoConsidered, approachName, approachRest, basics, overallStatus, ownerFor, pageStatus, betMisses, decidedLine, hypothesisSentence, lead, lensCharts, lensDecided, lensWhat, nextSteps, numberedSteps, plainReasons,
-  PAGE_INTROS, closeCalls, draftedCalls, pageOneProblems, plainVerdict, scalePicks, winBars, type ReportPageKey,
+  alsoConsidered, approachName, approachRest, basics, betCard, overallStatus, pageOne, pageStatus, betMisses, decidedLine, hypothesisSentence, lead, lensCharts, lensDecided, lensWhat, plainReasons,
+  NEXT_LINE, PAGE_INTROS, closeCalls, draftedCalls, scalePicks, winBars, type ReportPageKey,
 } from "@/lib/report";
 import { approachColor, approachLetter, approaches, competitors, pickedNotes } from "@/lib/sprint";
 import { isDrafted } from "@/lib/decider";
 import { importSprint } from "@/lib/storage";
-import { toBullets, verdictLines } from "@/lib/verdict";
+
 import { diffPoints } from "@/lib/chart";
 import type { Sprint } from "@/lib/types";
 import { ReportQuad, ScaleStrips, WinBarsChart, type StripEntity } from "./ReportCharts";
@@ -50,12 +49,6 @@ function Page({ n, total, s, intro, decided, label, status, children, className 
   );
 }
 
-function Bullets({ text }: { text: string }) {
-  const items = toBullets(text);
-  if (items.length <= 1) return <p>{items[0] ?? ""}</p>;
-  return <ul>{items.map((b, i) => <li key={i}>{b}</li>)}</ul>;
-}
-
 /** The companies on the differentiator charts, with a legend naming every one. */
 function entities(s: Sprint): { ents: StripEntity[]; legend: (scored?: Set<string>) => ReactNode } {
   const comps = competitors(s);
@@ -72,29 +65,8 @@ function entities(s: Sprint): { ents: StripEntity[]; legend: (scored?: Set<strin
   };
 }
 
-/** One page per exercise, in sprint order, A4 landscape. Page 1 is plain words for anyone. */
-/** The six questions: the guess before testing, then each round. */
-function ScoreHistoryTable({ s }: { s: Sprint }) {
-  const rows = scoreHistory(s);
-  const rounds = s.tests ?? [];
-  return (
-    <table className="rp-scorehist">
-      <thead><tr><th /><th>Guess</th>{rounds.map((r) => <th key={r.id}>Round {r.n}</th>)}</tr></thead>
-      <tbody>
-        {rows.map((row) => (
-          <tr key={row.id}>
-            <td>{row.q}</td>
-            <td className={`guess ${row.guess ?? ""}`}>{row.guess ? ANSWER_TEXT[row.guess] : "–"}</td>
-            {row.rounds.map((a, i) => <td key={i} className={a ?? ""}>{a ? ANSWER_TEXT[a] : "–"}</td>)}
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
-}
-
 export function ReportView({ id }: { id: string }) {
-  const { sprint: s, missing, update } = useSprint(id);
+  const { sprint: s, missing } = useSprint(id);
   const file = useRef<HTMLInputElement>(null);
   const router = useRouter();
 
@@ -132,9 +104,7 @@ export function ReportView({ id }: { id: string }) {
     }));
   /** Who has at least one score on these scales, so the legend never names a colour that isn't drawn. */
   const scoredOn = (custom: boolean) => new Set(s.scales.filter((sc) => sc.custom === custom).flatMap((sc) => Object.keys(sc.scores)));
-  const steps = nextSteps(s);
-  const jargon = pageOneProblems(s);
-  const verdict = Object.fromEntries(verdictLines(s).map((l) => [l.key, l.text]));
+  const one = pageOne(s);
   const misses = betMisses(s);
   // Close calls that could change the ranking near the top: the bet, the backup, and anyone within one chart of the bet.
   const bars = winBars(s);
@@ -147,7 +117,6 @@ export function ReportView({ id }: { id: string }) {
   };
   const h = hypothesisSentence(s);
   const hy = assembleHypothesis(s);
-  const tp = s.testPlan;
   const date = new Date(s.updatedAt).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" });
   const decider = deciderName(s);
 
@@ -155,36 +124,44 @@ export function ReportView({ id }: { id: string }) {
   const pages: Array<{ id: string; render: (n: number, total: number) => ReactNode }> = [];
   const add = (pid: string, render: (n: number, total: number) => ReactNode) => pages.push({ id: pid, render });
 
-  // 1. Summary and what happens next: plain words only.
+  const dp = diffPoints(s);
+  const quad = (width: number | undefined, height: number, note: boolean) => {
+    const x = s.scales.find((sc) => sc.id === s.axes[0])!;
+    const y = s.scales.find((sc) => sc.id === s.axes[1])!;
+    return (
+      <ReportQuad xLow={x.left} xHigh={x.right} yLow={y.left} yHigh={y.right} width={width} height={height}
+        points={dp.map((p, i) => ({ id: p.id, label: p.label, x: p.x, y: p.y, color: p.us ? US : RIVALS[(i - 1) % RIVALS.length], strong: p.us, note: note && p.gorilla ? "the one to beat" : undefined }))} />
+    );
+  };
+
+  // 1. What the sprint produced, and nothing else: the hypothesis, the bet and backup, the 2x2.
   add("summary", (n, t) => (
-    <Page n={n} total={t} s={s} className="rp-summary">
+    <Page n={n} total={t} s={s} className="rp-summary rp-one">
       <header className="rp-head">
         <div className="rp-eyebrow">{date} · {overallStatus(s)}</div>
-        <h1>{s.setup.project}: where we landed</h1>
+        <h1>{s.setup.project}: Foundation Sprint</h1>
       </header>
-      <dl className="rp-verdict">
-        {plainVerdict(s).map((l) => <div key={l.key}><dt>{l.label}</dt><dd>{l.text}</dd></div>)}
-      </dl>
-      <h2>What happens next</h2>
-      {steps.length ? (
-        <table className="rp-steps">
-          <thead><tr><th>#</th><th>Step</th><th>Owner</th><th>When</th></tr></thead>
-          <tbody>
-            {steps.map((st, i) => (
-              <tr key={i}>
-                <td className="num">{i + 1}</td>
-                <td><b>{st.what}</b>{st.detail && <div className="muted">{st.detail}</div>}</td>
-                <td className="owner">
-                  <input className="rp-owner" value={ownerFor(s, i, st.owner)} aria-label={`Owner of step ${i + 1}`}
-                    onChange={(e) => update((d) => { d.stepOwners = { ...(d.stepOwners ?? {}), [i]: e.target.value }; })} />
-                </td>
-                <td className="when">{st.date}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      ) : <p className="muted">No test planned yet. Plan the first test to get dated next steps.</p>}
-      {jargon.length > 0 && <p className="no-print rp-warn">Method words left on this page: {jargon.join(" · ")}</p>}
+      <div className="rp-one-grid">
+        <div>
+          <div className="rp-label">Founding Hypothesis</div>
+          <blockquote className="rp-one-hypo">{hy.proposed || one.hypothesis}</blockquote>
+          <div className="rp-one-bets">
+            {[["Top bet", one.bet, "bet"], ["Backup", one.backup, "backup"]].map(([label, c, cls]) => {
+              const card = c as ReturnType<typeof betCard>;
+              return (
+                <div key={label as string} className={`rp-card ${cls}`}>
+                  <div className="rp-label">{label as string}</div>
+                  {card ? <><b>{card.letter} · {card.name}</b><div>{card.summary}</div></> : <span className="muted">Not picked yet</span>}
+                </div>
+              );
+            })}
+          </div>
+          <p className="rp-next"><b>{NEXT_LINE}.</b></p>
+        </div>
+        <div className="rp-one-chart">
+          {one.chart ? quad(560, 470, true) : <p className="muted">No 2x2 yet.</p>}
+        </div>
+      </div>
     </Page>
   ));
 
@@ -238,17 +215,9 @@ export function ReportView({ id }: { id: string }) {
   ));
 
   // 5. The 2x2
-  const dp = diffPoints(s);
   add("chart", (n, t) => (
     <Page n={n} total={t} s={s} {...key("chart")} className="rp-chartpage">
-      {dp.length ? (() => {
-        const x = s.scales.find((sc) => sc.id === s.axes[0])!;
-        const y = s.scales.find((sc) => sc.id === s.axes[1])!;
-        return (
-          <ReportQuad xLow={x.left} xHigh={x.right} yLow={y.left} yHigh={y.right} height={560}
-            points={dp.map((p, i) => ({ id: p.id, label: p.label, x: p.x, y: p.y, color: p.us ? US : RIVALS[(i - 1) % RIVALS.length], strong: p.us, note: p.gorilla ? "the one to beat" : undefined }))} />
-        );
-      })() : <p className="muted">No chart yet.</p>}
+      {dp.length ? quad(undefined, 560, true) : <p className="muted">No chart yet.</p>}
     </Page>
   ));
 
@@ -259,12 +228,7 @@ export function ReportView({ id }: { id: string }) {
       <div className="rp-manifesto">
         <div>
           <h2>Mini Manifesto</h2>
-          {dp.length > 0 && (() => {
-            const x = s.scales.find((sc) => sc.id === s.axes[0])!;
-            const y = s.scales.find((sc) => sc.id === s.axes[1])!;
-            return <ReportQuad xLow={x.left} xHigh={x.right} yLow={y.left} yHigh={y.right} width={720} height={600}
-              points={dp.map((p, i) => ({ id: p.id, label: p.label, x: p.x, y: p.y, color: p.us ? US : RIVALS[(i - 1) % RIVALS.length], strong: p.us }))} />;
-          })()}
+          {dp.length > 0 && quad(720, 600, false)}
         </div>
         <div>
           <h2>Principles</h2>
@@ -358,15 +322,13 @@ export function ReportView({ id }: { id: string }) {
     <Page n={n} total={t} s={s} {...key("decide")}>
       <div className="rp-cols two">
         <div>
-          <div className="rp-card bet"><div className="rp-label">Top bet</div><b>{verdict.bet}</b><div>{restOf(s.topBet)}</div></div>
-          <div className="rp-card backup"><div className="rp-label">Backup</div><b>{verdict.backup}</b><div>{restOf(s.backup)}</div></div>
-          <h2>Weak spot</h2>
-          <p>{verdict.weak}</p>
-          {misses.length > 0 && <p className="muted small">Misses the top right on: {misses.join(", ")}.</p>}
+          <div className="rp-card bet"><div className="rp-label">Top bet</div><b>{one.bet?.name ?? "Not picked yet"}</b><div>{restOf(s.topBet)}</div></div>
+          <div className="rp-card backup"><div className="rp-label">Backup</div><b>{one.backup?.name ?? "Not picked yet"}</b><div>{restOf(s.backup)}</div></div>
+          {misses.length > 0 && <p className="muted small">The top bet misses the top right on: {misses.join(", ")}.</p>}
         </div>
         <div>
           <h2>Why</h2>
-          {s.decisionNote ? <ul>{plainReasons(s.decisionNote).map((b, i) => <li key={i}>{b}</li>)}</ul> : <p>{verdict.why}</p>}
+          {s.decisionNote ? <ul>{plainReasons(s.decisionNote).map((b, i) => <li key={i}>{b}</li>)}</ul> : <p className="muted">No reason written.</p>}
 
         </div>
       </div>
@@ -383,79 +345,15 @@ export function ReportView({ id }: { id: string }) {
         </>
       ) : <blockquote>{h.sentence}</blockquote>}
       <h2>Scorecard</h2>
-      {scorecardStarted(s) ? (
-        <ScoreHistoryTable s={s} />
-      ) : (
-        <>
-          <div className="rp-score empty">
-            {SCORECARD.map((q) => <span key={q.id} className="unset">{q.q} <b>☐</b></span>)}
-          </div>
-          <p className="rp-note">Empty on purpose: customers answer these in the test rounds, not us.
-            {Object.keys(s.hypothesis.scorecard).length > 0 && <> Our guess before testing: {SCORECARD.filter((q) => s.hypothesis.scorecard[q.id]).map((q) => `${q.q.replace(/\?$/, "").toLowerCase()} ${ANSWER_TEXT[s.hypothesis.scorecard[q.id]].toLowerCase()}`).join(", ")}.</>}
-          </p>
-        </>
-      )}
+      <div className="rp-score">
+        {SCORECARD.map((q) => {
+          const a = s.hypothesis.scorecard[q.id];
+          return <span key={q.id} className={a ?? "unset"}>{q.q} <b>{a ? ANSWER_TEXT[a] : "☐"}</b></span>;
+        })}
+      </div>
+      <p className="rp-next"><b>{NEXT_LINE}.</b></p>
     </Page>
   ));
-
-  // 11. First test
-  if (tp)
-    add("test", (n, t) => (
-      <Page n={n} total={t} s={s} {...key("test")} label="The pass bar" className="rp-test">
-        <div className="rp-assume"><div className="rp-label">Riskiest assumption</div>{tp.assumption}</div>
-        <div className="rp-cols three">
-          <div>
-            <h2>What we show</h2><Bullets text={tp.experiment} />
-            <h2>Compared against</h2><Bullets text={tp.versus} />
-          </div>
-          <div>
-            <h2>Who</h2><Bullets text={tp.recruit} />
-          </div>
-          <div>
-            <h2>Script</h2><ol>{numberedSteps(tp.script).map((x, i) => <li key={i}>{x}</li>)}</ol>
-          </div>
-        </div>
-        <div className="rp-cols two tight">
-          <div>
-            <h2>Pass bar</h2><Bullets text={tp.signal} />
-            {tp.next && <><h2>After round 1</h2><Bullets text={tp.next} /></>}
-          </div>
-          <div>
-            <h2>Schedule</h2>
-            <ul className="rp-sched">{steps.map((st, i) => <li key={i}><b>{st.date}</b> {st.what} <span className="muted">({ownerFor(s, i, st.owner)})</span></li>)}</ul>
-          </div>
-        </div>
-      </Page>
-    ));
-
-  // 12. Test rounds, once there are any
-  const rounds = s.tests ?? [];
-  if (rounds.length)
-    add("rounds", (n, t) => (
-      <Page n={n} total={t} s={s} {...key("rounds")} label="Where it stands" className="rp-rounds">
-        <div className="rp-cols two">
-          <div>
-            <h2>Scorecard over time</h2>
-            <ScoreHistoryTable s={s} />
-            <p className="rp-note">{overallReading(rounds).text}</p>
-          </div>
-          <div>
-            {rounds.map((r) => {
-              const rd = readRound(r);
-              return (
-                <div key={r.id} className="rp-round">
-                  <h2>Round {r.n} · {r.date}</h2>
-                  <p><b>Risk:</b> {r.risk || "–"}</p>
-                  <p><b>Showed:</b> {r.prototype || "–"}{r.versus ? `, next to ${r.versus}` : ""}</p>
-                  <p><b>Asked:</b> {r.ask || "–"}. {rd.text}</p>
-                  {r.change && <p><b>Changing:</b> {r.change}</p>}
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </Page>
-    ));
 
   // Last: what the Decider still has to confirm, when answers were drafted for them.
   // Every drafted call gets its own line, so ticking this page clears exactly what page 1 counts.
@@ -465,11 +363,9 @@ export function ReportView({ id }: { id: string }) {
   const mustConfirm = MUST.flatMap((k) => calls.filter((c) => c.key === k));
   const otherCalls = calls.filter((c) => !MUST.includes(c.key));
   const confirm = s.toConfirm?.filter((x) => x.trim()) ?? [];
-  // Testing a drafted top bet with customers needs the Decider's go-ahead first.
-  const needsGoAhead = !!tp && isDrafted(s, "bet") && !s.testGoAhead;
   // Drafted charts were placed for the Decider, and the bet rests on them.
   const placedFor = isDrafted(s, "bet") && lenses.length > 0;
-  if (calls.length || confirm.length || hy.proposed || needsGoAhead)
+  if (calls.length || confirm.length || hy.proposed)
     add("confirm", (n, t) => {
       const pageOf = (pid: string) => pages.findIndex((p) => p.id === pid) + 1;
       const first = pageOf(`lens-${lenses[0]?.id}`), last = pageOf("wins");
@@ -478,10 +374,9 @@ export function ReportView({ id }: { id: string }) {
           intro={{ title: `What ${decider} needs to confirm`, what: `These answers were drafted for ${decider}. Nothing here counts as decided until ${decider} confirms it.` }}>
           <div className="rp-cols two">
             <div>
-              <h2>{mustConfirm.length + (needsGoAhead ? 1 : 0)} things to confirm</h2>
+              <h2>{mustConfirm.length} {mustConfirm.length === 1 ? "thing" : "things"} to confirm</h2>
               <ol className="rp-confirm-list">
                 {mustConfirm.map((c) => <li key={c.key}><b>{c.title}.</b> {c.answer}.</li>)}
-                {needsGoAhead && <li><b>Go-ahead.</b> Test the top bet with customers. Round 1 doesn’t start until {decider} says go.</li>}
               </ol>
             </div>
             <div>
@@ -495,7 +390,7 @@ export function ReportView({ id }: { id: string }) {
               </ul>
             </div>
           </div>
-          <p className="rp-note">{s.setup.replyBy ? `Please reply by ${s.setup.replyBy}. ` : ""}To reply: tick on the PDF and send a photo{s.setup.replyChannel ? `, reply in ${s.setup.replyChannel}` : ""}, or book a 45-minute call.</p>
+          <p className="rp-note">{s.setup.replyBy ? `Please reply by ${s.setup.replyBy}. ` : ""}To reply: tick on the PDF and send a photo{s.setup.replyChannel ? `, reply in ${s.setup.replyChannel}` : ""}, or book a short call.</p>
         </Page>
       );
     });

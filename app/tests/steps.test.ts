@@ -1,42 +1,27 @@
 import { describe, expect, it } from "vitest";
-import { getStep, liveSteps, nextStep, prevStep, STEPS, stepByKey, suggestedMinutes, timeLabel } from "@/lib/steps";
+import { getStep, LAST_CORE_STEP, liveSteps, nextStep, PHASES, prevStep, STEPS, stepByKey } from "@/lib/steps";
 import { CLASSIC_SCALES, DEFAULT_LENSES } from "@/lib/method";
 
-// The README table: step number -> default minutes, with Strengths (15 min) inserted as step 15
-// and the later steps one number up. The first test has a 30-minute timebox.
-/** Suggested minutes per step, from the book's checklist (0 = a quick fill-in page). */
-const BOOK_MINUTES: Record<number, number> = {
-  0: 5, 1: 30, 2: 15, 3: 15, 4: 15, 5: 15, 6: 0, 7: 20, 8: 30, 9: 5,
-  10: 45, 11: 45, 12: 0, 13: 30, 14: 30, 15: 30, 16: 60, 17: 45, 18: 15, 19: 15, 20: 30,
-};
-
 describe("step config", () => {
-  it("has steps 0 to 20 in order with unique keys", () => {
-    expect(STEPS.map((s) => s.n)).toEqual(Array.from({ length: 21 }, (_, i) => i));
+  it("has steps 0 to 19 in order with unique keys, ending at the hypothesis", () => {
+    expect(STEPS.map((s) => s.n)).toEqual(Array.from({ length: 20 }, (_, i) => i));
     expect(new Set(STEPS.map((s) => s.key)).size).toBe(STEPS.length);
+    expect(STEPS[STEPS.length - 1].key).toBe("hypothesis");
+    expect(LAST_CORE_STEP).toBe(19);
   });
 
-  it("matches the book's suggested times", () => {
-    for (const s of STEPS) expect(s.minutes, `step ${s.n} ${s.title}`).toBe(BOOK_MINUTES[s.n]);
-    expect(timeLabel(getStep(16))).toBe("60 min");
-    expect(timeLabel(getStep(6))).toBe("a few minutes");
-    expect(timeLabel(getStep(20))).toBe("30 min");
-  });
-
-  it("splits steps into timed parts that add up to the step", () => {
-    for (const s of STEPS.filter((x) => x.parts)) {
-      expect(s.parts!.reduce((t, p) => t + p.minutes, 0), s.title).toBe(s.minutes);
+  it("carries no timing: no minutes, parts or clock labels", () => {
+    for (const s of STEPS) {
+      for (const k of ["minutes", "maxMinutes", "parts", "fillIn"]) expect(s, `step ${s.n}`).not.toHaveProperty(k);
+      expect(`${s.explain} ${s.prompts.join(" ")}`, `step ${s.n}`).not.toMatch(/\b\d+\s*min|\bday (one|two|1|2)\b|two days|this morning|yesterday/i);
     }
-    expect(getStep(8).parts!.map((p) => p.minutes)).toEqual([20, 10]);
-    expect(getStep(15).parts!.map((p) => p.minutes)).toEqual([10, 20]);
-    expect(getStep(16).parts!.map((p) => p.minutes)).toEqual([15, 45]);
-    expect(getStep(17).parts!.map((p) => p.minutes)).toEqual([5, 30, 10]);
   });
 
-  it("has no optional steps: the first test is part of the flow", () => {
+  it("has no test step and no test plan talk", () => {
     expect(STEPS.filter((s) => s.optional)).toEqual([]);
-    expect(stepByKey("test")?.n).toBe(20);
+    expect(stepByKey("test")).toBeUndefined();
     expect(stepByKey("strengths")?.n).toBe(15);
+    for (const s of STEPS) expect(`${s.explain} ${s.output}`).not.toMatch(/5 people|five people|test round|first test/i);
   });
 
   it("maps the six Note-and-Vote steps to boards", () => {
@@ -54,17 +39,20 @@ describe("step config", () => {
     }
   });
 
-  it("phases follow the sprint order", () => {
-    const order = ["setup", "basics", "differentiation", "approach", "after"];
+  it("groups the steps as Basics, Differentiation, Approach, Hypothesis", () => {
+    const order = ["setup", "basics", "differentiation", "approach", "hypothesis"];
     const idx = STEPS.map((s) => order.indexOf(s.phase));
     expect(idx).toEqual([...idx].sort((a, b) => a - b));
-    expect(getStep(12).phase).toBe("differentiation"); // Mini Manifesto ends day 1
+    expect(Object.values(PHASES).map((p) => p.label)).toEqual(["Setup", "Basics", "Differentiation", "Approach", "Hypothesis"]);
+    expect(Object.values(PHASES).every((p) => !("day" in p))).toBe(true);
+    expect(getStep(12).phase).toBe("differentiation");
     expect(getStep(13).phase).toBe("approach");
+    expect(getStep(19).phase).toBe("hypothesis");
   });
 
   it("navigates next/prev and looks up by key", () => {
     expect(nextStep(0)).toBe(1);
-    expect(nextStep(20)).toBeNull();
+    expect(nextStep(19)).toBeNull();
     expect(nextStep(14)).toBe(15);
     expect(nextStep(15)).toBe(16);
     expect(prevStep(0)).toBeNull();
@@ -73,14 +61,11 @@ describe("step config", () => {
     expect(() => getStep(42)).toThrow();
   });
 
-  it("formats decide which steps run live", () => {
-    expect(liveSteps("two-day")).toEqual(Array.from({ length: 21 }, (_, i) => i));
-    expect(liveSteps("one-day")).not.toContain(3);
-    expect(liveSteps("one-day")).toContain(7);
+  it("runs the whole sprint or only part of it", () => {
+    expect(liveSteps()).toEqual(Array.from({ length: 20 }, (_, i) => i));
+    expect(liveSteps("all")).toEqual(liveSteps());
     expect(Math.max(...liveSteps("differentiation"))).toBe(12);
-    expect(liveSteps("opportunity")).toEqual([0, 1, 13, 14, 15, 16, 17, 18, 19, 20]);
-    expect(suggestedMinutes("two-day")).toBe(Object.values(BOOK_MINUTES).reduce((a, b) => a + b, 0));
-    expect(suggestedMinutes("one-day")).toBeLessThan(suggestedMinutes("two-day"));
+    expect(liveSteps("approach")).toEqual([0, 1, 13, 14, 15, 16, 17, 18, 19]);
   });
 
   it("has 8 classic scales and 4 magic lenses", () => {

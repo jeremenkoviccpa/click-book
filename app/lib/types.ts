@@ -3,7 +3,8 @@
 
 export type StepStatus = "todo" | "active" | "done" | "skipped";
 
-export type SprintFormat = "two-day" | "one-day" | "differentiation" | "opportunity";
+/** Which part of the sprint to run: all of it, or only the Differentiation or Approach steps. */
+export type SprintPart = "all" | "differentiation" | "approach";
 export type SprintMode = "solo" | "team";
 
 /** Team mode: up to 5 people, exactly one Decider, at most one Facilitator. */
@@ -126,28 +127,6 @@ export interface ResearchResult {
   notes: string[];
 }
 
-// ---------- First test ----------
-
-export interface TestPlan {
-  source: "claude" | "built-in" | "edited";
-  /** The part of the hypothesis we're least sure about. */
-  assumption: string;
-  /** What we build or fake to test it. */
-  experiment: string;
-  /** What we put next to it so people compare, usually the gorilla. */
-  versus: string;
-  /** Who, how many and where we find them. */
-  recruit: string;
-  /** What we ask or watch for in each session. */
-  script: string;
-  /** What people have to do for us to call it a pass. */
-  signal: string;
-  /** When each part happens. */
-  schedule: string;
-  /** What we do after: pass, mixed, fail. */
-  next: string;
-}
-
 export interface Pushback {
   noteId?: string;
   issue: string;
@@ -262,84 +241,7 @@ export type ScoreAnswer = "yes" | "maybe" | "not-yet";
 
 export type LockedField = "customer" | "problem";
 
-/** The one-paragraph, no-jargon version of the sprint at the top of the print view. */
-export interface PlainSummary {
-  source: "claude" | "built-in" | "edited";
-  /** What we'd build first, in plain words. */
-  build: string;
-  why: string;
-  test: string;
-  pass: string;
-}
-
-/** The six-line verdict that opens the one-pager. Empty lines fall back to the built-in ones. */
-export interface VerdictSummary {
-  source: "claude" | "built-in" | "edited";
-  bet: string;
-  backup: string;
-  why: string;
-  weak: string;
-  test: string;
-  pass: string;
-}
-
-// ---------- Test rounds (after the sprint) ----------
-
-/** One person in a test round and what they did. */
-export interface Interview {
-  id: string;
-  /** A label, not a full name: "Ops lead, 40-seat restaurant". */
-  who: string;
-  /** What they did with the prototype, in plain words. */
-  did: string;
-  /** Did they take the ask (sign up, book, pay)? Undefined until known. */
-  committed?: boolean;
-  /** A moment worth remembering: what they said or did unprompted. */
-  reaction?: string;
-}
-
-/** One short round of testing the hypothesis with real customers. */
-export interface TestRound {
-  id: string;
-  n: number;
-  /** Day the customer sessions happen, ISO date. */
-  date: string;
-  /** Which approach this round shows: the top bet, the backup or both. */
-  shows: "bet" | "backup" | "both";
-  /** The biggest risk this round goes after. */
-  risk: string;
-  /** What we put in front of people: a page, a deck, linked mock-ups. */
-  prototype: string;
-  /** What it sits next to: the real alternative or a second version of ours. */
-  versus: string;
-  /** What we ask people to do: sign up, book a demo, pay. */
-  ask: string;
-  interviews: Interview[];
-  /** The six questions, answered from this round's sessions. */
-  scorecard: Record<string, ScoreAnswer>;
-  /** What we change in the hypothesis after this round. */
-  change: string;
-  /** The hypothesis sentence this round tested. */
-  hypothesis: string;
-  done?: boolean;
-}
-
-/** The Decider's go-ahead to test a top bet that is still drafted. */
-export interface GoAhead {
-  by: string;
-  at: string;
-  how: string;
-}
-
 export type HypothesisSlot = "customer" | "problem" | "approach" | "competitors" | "differentiation";
-
-export interface TimerState {
-  /** Extra minutes added on top of the suggested time. */
-  extraMin: number;
-  elapsedMs: number;
-  runningSince?: number;
-  hidden?: boolean;
-}
 
 export interface Sprint {
   id: string;
@@ -351,7 +253,8 @@ export interface Sprint {
     decider: string;
     team: string;
     mode: SprintMode;
-    format: SprintFormat;
+    /** Run only part of the sprint. Missing means the whole sprint. */
+    part?: SprintPart;
     context: string;
     /**
      * Customer and problem as the Decider stated them before the sprint. When set they are
@@ -359,26 +262,17 @@ export interface Sprint {
      * rewrite, and every later step builds on them.
      */
     locked?: Partial<Record<LockedField, string>>;
-    /** Who runs the first test's sessions day to day. Shares prep and follow-up with the Decider. */
-    testLead?: string;
-    /** Who actually made the picks when the Decider wasn't in the room, e.g. "Claude as a stand-in, for review". */
+    /** Older saves only: who made the picks when the Decider wasn't in the room. No longer set by the app. */
     standIn?: string;
     /** Where the Decider replies besides the PDF, e.g. a chat tool. */
     replyChannel?: string;
     /** When the Decider is asked to answer by, as it should read on the confirm page ("Thu Dec 17"). */
     replyBy?: string;
-    /** The two sprint days in plain words, e.g. "Tue 16 and Wed 17 Dec". */
-    dates?: string;
-    /** Who people can reach for anything urgent while the team is offline. */
-    urgentContact?: string;
-    /** Before-the-sprint checklist, by item id. */
-    ready?: Record<string, boolean>;
   };
   /** Team mode roster. Empty in solo mode. */
   participants: Participant[];
   current: number;
   status: Record<number, StepStatus>;
-  timers: Record<number, TimerState>;
   boards: Record<BoardKey, Board>;
   scales: Scale[];
   /** Scale ids voted into the top 6 (solo). */
@@ -397,14 +291,10 @@ export interface Sprint {
   reviewQuestions?: Partial<Record<DecisionKey, string[]>>;
   /** Picks the Decider has tapped in the review packet but not sent back yet. */
   reviewDraft?: Partial<Record<DecisionKey, DeciderPick>>;
-  /** Next-step owners typed in the report, by step position. */
-  stepOwners?: Record<number, string>;
   /** The Decider allowed a 4th principle. */
   allowFourthPrinciple?: boolean;
-  /** Step numbering version: 2 added Strengths as step 15. */
+  /** Step numbering version: 2 added Strengths as step 15; 3 ended the sprint at the hypothesis. */
   stepsVersion?: number;
-  /** A break in progress, so every screen shows it. */
-  breakTimer?: { after: string; minutes: number; startedAt: number };
   /** Votes on lens criteria (criterion text -> dots). */
   criteriaVotes?: Record<string, number>;
   /** [x scale id, y scale id] */
@@ -414,27 +304,15 @@ export interface Sprint {
   /** Criteria the Decider picked for custom lenses. */
   pickedCriteria: string[];
   lenses: Lens[];
-  /** Positions of approaches on the day 1 2x2, used as a lens. */
+  /** Positions of approaches on the differentiation 2x2, used as a lens. */
   diffLensPositions: Record<string, { x: number; y: number }>;
   topBet: string | null;
   backup: string | null;
   decisionNote: string;
   hypothesis: {
     overrides: Partial<Record<HypothesisSlot, string>>;
-    /**
-     * The team's guess before any testing. The real scorecard stays empty at the end of the
-     * sprint and is answered round by round in `tests`.
-     */
+    /** The scorecard: the team's own answers at the end of the sprint. */
     scorecard: Record<string, ScoreAnswer>;
   };
-  /** Test rounds after the sprint, oldest first. */
-  tests?: TestRound[];
-  /** The Decider's go-ahead to start testing a drafted top bet. */
-  testGoAhead?: GoAhead;
-  /** Old free-text test plan; kept so earlier saves still show it. */
-  loops: string;
-  testPlan?: TestPlan;
-  plain?: PlainSummary;
-  verdict?: VerdictSummary;
   research?: Partial<Record<ResearchResult["kind"], ResearchResult>>;
 }

@@ -3,7 +3,6 @@ import { keywordStats, siteStats } from "@/lib/ahrefs";
 import { approachLetter, approachList, citedSources, collectSources, competitorNote, compactNumber, domainOf, keywordLine, researchNotes, statsLine, toIndexes, type ResearchBlock } from "@/lib/research";
 import { newSprint } from "@/lib/sprint";
 import type { ResearchResult } from "@/lib/types";
-import { builtInTestPlan, riskiestAssumption, testPlanText, weakestParts } from "@/lib/testplan";
 
 // Shaped like a Messages API response that used the web_search tool.
 const blocks: ResearchBlock[] = [
@@ -82,42 +81,6 @@ describe("Ahrefs client", () => {
     const failing = (async () => new Response(JSON.stringify({ error: "Insufficient plan" }), { status: 403 })) as unknown as typeof fetch;
     expect((await siteStats("x.com", failing)).error).toBe("HTTP 403: Insufficient plan");
     expect((await keywordStats(["a"], "us", failing)).error).toBe("HTTP 403: Insufficient plan");
-  });
-});
-
-describe("first test plan", () => {
-  function sprint() {
-    const s = newSprint("Closish");
-    s.boards.customer.notes = [{ id: "c", text: "Young city locals", source: "me", votes: 0 }];
-    s.boards.customer.picked = ["c"];
-    s.boards.competition.notes = [{ id: "g", text: "TikTok search", source: "me", votes: 0 }];
-    s.boards.competition.picked = ["g"];
-    s.boards.competition.gorillaId = "g";
-    s.boards.options.notes = [
-      { id: "a", text: "Live trend map", source: "me", votes: 0 },
-      { id: "b", text: "Weekly hot drop", source: "me", votes: 0 },
-    ];
-    s.boards.options.picked = ["a", "b"];
-    s.topBet = "a";
-    s.backup = "b";
-    return s;
-  }
-
-  it("aims at the weakest scorecard answer, with a sensible tie order", () => {
-    const s = sprint();
-    expect(weakestParts(s)[0]).toBe("switch"); // all unanswered: switching risk first
-    s.hypothesis.scorecard = { switch: "yes", click: "not-yet", customer: "maybe" };
-    expect(weakestParts(s).slice(0, 2)).toEqual(["click", "customer"]);
-    expect(riskiestAssumption(s)).toBe("Young city locals understand live trend map at first glance and want to try it.");
-  });
-
-  it("names the gorilla and the backup in the built-in plan", () => {
-    const p = builtInTestPlan(sprint());
-    expect(p.assumption).toBe("Young city locals will choose live trend map over TikTok search.");
-    expect(p.versus).toContain("TikTok search");
-    expect(p.experiment).toContain("Weekly hot drop");
-    expect(p.recruit).toContain("5 young city locals");
-    expect(testPlanText(p)).toContain("Success signal\nPass: at least 3 of 5");
   });
 });
 

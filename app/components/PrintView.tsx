@@ -1,16 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { Fragment } from "react";
-import { assembleHypothesis } from "@/lib/hypothesis";
-import { SCORECARD } from "@/lib/method";
-import { ANSWER_TEXT } from "@/lib/rounds";
-import { advantage, approachColor, approachLetter, approaches, competitors, gorilla, lensWins, pickedNotes, scaleById } from "@/lib/sprint";
+import { ANSWER_TEXT, SCORECARD } from "@/lib/method";
+import { advantage, approachColor, approachLetter, approaches, competitors, firstPick, gorilla, lensWins, pickedNotes, scaleById } from "@/lib/sprint";
 import { citedSources, statsLine } from "@/lib/research";
 import { deciderName, firstSentence, isLocked } from "@/lib/locked";
-import { plainLines } from "@/lib/summary";
-import { clampWords, toBullets, verdictLines } from "@/lib/verdict";
-import { TEST_PLAN_FIELDS } from "@/lib/testplan";
+import { NEXT_LINE, pageOne } from "@/lib/report";
+import { clampWords, toBullets } from "@/lib/text";
 import { DiffQuad } from "./StepBody";
 import { Quad } from "./Quad";
 import { useSprint } from "./useSprint";
@@ -22,14 +18,14 @@ function Bullets({ text, className = "" }: { text: string; className?: string })
   return <ul className={`bullets ${className}`}>{items.map((b, i) => <li key={i}>{b}</li>)}</ul>;
 }
 
-/** Printable sprint: the verdict on page 1, the detail behind it after (A4 landscape). */
+/** Printable sprint: the sprint's outputs on page 1, the detail behind them after (A4 landscape). */
 export function PrintView({ id }: { id: string }) {
   const { sprint: s, missing } = useSprint(id);
   if (missing) return <main className="center">Sprint not found in this browser. <Link href="/">Back</Link></main>;
   if (!s) return <main className="center muted">Loading…</main>;
 
-  const h = assembleHypothesis(s);
-  const lastRound = [...(s.tests ?? [])].reverse().find((r) => Object.keys(r.scorecard).length);
+  const one = pageOne(s);
+  const card = s.hypothesis.scorecard;
   const opts = approaches(s);
   const wins = lensWins(s);
   const g = gorilla(s);
@@ -53,37 +49,37 @@ export function PrintView({ id }: { id: string }) {
           <div className="meta">Decider: {s.setup.decider || "n/a"} · {s.setup.mode === "team" && s.setup.team ? `Team: ${s.setup.team}` : s.setup.mode} · {new Date(s.updatedAt).toLocaleDateString()}</div>
         </header>
 
-        <section className="op-verdict">
-          <div className="eyebrow">Verdict</div>
-          <dl>
-            {verdictLines(s).map((l) => <Fragment key={l.key}><dt>{l.label}</dt><dd>{l.text}</dd></Fragment>)}
-          </dl>
+        <section className="op-hypo">
+          <div className="eyebrow">Founding Hypothesis</div>
+          <p>{one.hypothesis}</p>
         </section>
-
-        <section className="op-plain">
-          <div className="eyebrow">Who and what</div>
-          <dl>
-            {plainLines(s).filter((l) => l.key === "who" || l.key === "problem").map((l) => (
-              <Fragment key={l.key}>
-                <dt>{l.label}</dt>
-                <dd>{l.text}{isLocked(s, l.key === "who" ? "customer" : "problem") && <span className="set-by"> · set by {deciderName(s)}</span>}</dd>
-              </Fragment>
-            ))}
-          </dl>
-        </section>
-        <footer className="small muted">The detail behind this verdict follows: the full hypothesis, the choices, the charts, the test plan and the research.</footer>
+        <div className="op-grid two">
+          <section>
+            {[["Top bet", one.bet], ["Backup", one.backup]].map(([label, c]) => {
+              const b = c as typeof one.bet;
+              return (
+                <div key={label as string} className="op-bet">
+                  <div className="eyebrow">{label as string}</div>
+                  {b ? <><strong>{b.letter} · {b.name}</strong><p>{b.summary}</p></> : <p className="muted">Not picked yet</p>}
+                </div>
+              );
+            })}
+            <p className="small">Customer: {firstPick(s, "customer") || "n/a"}{isLocked(s, "customer") && <span className="set-by"> · set by {deciderName(s)}</span>}</p>
+            <p className="small">Problem: {firstPick(s, "problem") || "n/a"}{isLocked(s, "problem") && <span className="set-by"> · set by {deciderName(s)}</span>}</p>
+          </section>
+          <section>
+            <h2>Differentiation 2x2</h2>
+            <DiffQuad sprint={s} compact size={300} />
+          </section>
+        </div>
+        <footer className="small"><strong>{NEXT_LINE}.</strong></footer>
       </article>
 
       <article className="onepager">
-        <section className="op-hypo">
-          <div className="eyebrow">Founding Hypothesis</div>
-          <p>{h.sentence}</p>
-        </section>
-
         <div className="op-grid">
           <section>
             <h2>The Basics</h2>
-            <p className="small muted">Customer and problem are on page 1.</p>
+            
             <dl>
               <dt>Capability</dt><dd>{advantage(s, "capability") || "n/a"}</dd>
               <dt>Insight</dt><dd>{advantage(s, "insight") || "n/a"}</dd>
@@ -117,10 +113,10 @@ export function PrintView({ id }: { id: string }) {
                 </li>
               ))}
             </ul>
-            <h2>Scorecard{lastRound ? ` after round ${lastRound.n}` : ", filled in by customers"}</h2>
+            <h2>Scorecard</h2>
             <div className="sc-print">
               {SCORECARD.map((q) => {
-                const a = lastRound?.scorecard[q.id];
+                const a = card[q.id];
                 return <span key={q.id} className={`sc ${a ?? ""}`}>{q.q} <b>{a ? ANSWER_TEXT[a] : "☐"}</b></span>;
               })}
             </div>
@@ -133,29 +129,19 @@ export function PrintView({ id }: { id: string }) {
             {s.lenses.map((l) => (
               <Quad key={l.id} title={l.name} xLow={l.x.low} xHigh={l.x.high} yLow={l.y.low} yHigh={l.y.high} points={pos(l.positions)} size={190} compact />
             ))}
-            {x && y && <Quad title={`Day 1: ${x.right} × ${y.right}`} xLow={x.left} xHigh={x.right} yLow={y.left} yHigh={y.right} points={pos(s.diffLensPositions)} size={190} compact />}
+            {x && y && <Quad title={`2x2: ${x.right} × ${y.right}`} xLow={x.left} xHigh={x.right} yLow={y.left} yHigh={y.right} points={pos(s.diffLensPositions)} size={190} compact />}
           </div>
         </section>
       </article>
 
-      {(s.testPlan || s.research?.competition || s.research?.approaches) && (
+      {(s.research?.competition || s.research?.approaches) && (
         <article className="onepager page2">
           <header>
             <div>
               <div className="brand">Foundation Sprint</div>
-              <h1>{s.name}: first test</h1>
+              <h1>{s.name}: research</h1>
             </div>
           </header>
-          {s.testPlan && (
-            <section className="tp-print">
-              {TEST_PLAN_FIELDS.map((f) => (
-                <div key={f.key} className={f.key === "assumption" ? "tp-main" : ""}>
-                  <h2>{f.label}</h2>
-                  <Bullets text={s.testPlan![f.key]} />
-                </div>
-              ))}
-            </section>
-          )}
           {s.research?.competition?.competitors && (
             <section>
               <h2>Competition on the web</h2>
