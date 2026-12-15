@@ -4,6 +4,7 @@ import { z } from "zod/v4";
 import { builtInResponse, localPushback, type CoachRequest, type CoachResponse } from "@/lib/coach";
 import { getStep, stepByKey } from "@/lib/steps";
 import { sprintTerms } from "@/lib/summary";
+import { countWords } from "@/lib/verdict";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -69,6 +70,17 @@ const PlainSchema = z.object({
 });
 
 const PLAIN_RULES = `Write for someone who never saw this workshop. Plain English, short sentences, no jargon. Never use these words: lens, lenses, wins, top bet, backup, 2x2, Decider, hypothesis, sprint, differentiator, manifesto, scorecard, gorilla, note-and-vote. No scores like "5 of 7". Don't restate who the customer is or the problem; those lines are written separately.`;
+
+const VERDICT_LINE_WORDS = 20;
+/** Room left for the four written lines once the two approach names are in. */
+const VERDICT_BODY_MAX = 92;
+const VerdictSchema = z.object({
+  why: z.string().describe("Why this idea beats the other ideas and what people use today, one line under 20 words; call it by its name, never top bet or backup"),
+  weak: z.string().describe("Its weak spot: the one thing most likely to sink it, one line under 20 words"),
+  test: z.string().describe("The first test: who tries what, against what, one line under 20 words"),
+  pass: z.string().describe("The pass bar with its numbers, what people must do, one line under 20 words"),
+});
+const VERDICT_RULES = `Plain English a busy founder reads in ten seconds. No jargon. Never use these words: lens, lenses, wins, 2x2, hypothesis, sprint, differentiator, manifesto, scorecard, gorilla, note-and-vote. No scores like "6 of 7". Don't restate who the customer is or the problem.`;
 
 const TAG_HINT: Record<string, string> = {
   advantages: "Give exactly one rival answer per tag: capability, insight, motivation.",
@@ -157,6 +169,25 @@ The sprint is done. Plan the first test: one small, fast experiment (about a wee
       if (r.parsed_output && terms(r.parsed_output).length) r = await ask(`\nYour last draft used: ${terms(r.parsed_output).join(", ")}. Say it without those words.`);
       if (r.stop_reason === "refusal" || !r.parsed_output || terms(r.parsed_output).length) return Response.json({ ...fallback, error: "Couldn't write it without workshop words; used the built-in summary" });
       return Response.json({ source: "claude", rivals: [], pushback: [], plain: r.parsed_output } satisfies CoachResponse);
+    }
+
+    if (body.task === "verdict") {
+      const ask = async (extra: string) =>
+        client.messages.parse({
+          model: MODEL,
+          max_tokens: 2000,
+          system: SYSTEM,
+          messages: [{ role: "user", content: `${ctx}\n\nWrite the verdict for someone who reads only this: why the top bet wins, its weak spot (the one thing most likely to sink it), the first test and the pass bar with its numbers. One short line each, ${VERDICT_LINE_WORDS} words at most per line, no lists inside a line. ${VERDICT_RULES}${extra}` }],
+          output_config: { format: zodOutputFormat(VerdictSchema) },
+        });
+      const words = (v?: z.infer<typeof VerdictSchema> | null) => (v ? countWords(Object.values(v).join(" ")) : 0);
+      const terms = (v?: z.infer<typeof VerdictSchema> | null) => (v ? sprintTerms(Object.values(v).join(" ")) : []);
+      let r = await ask("");
+      const problem = (v?: z.infer<typeof VerdictSchema> | null) =>
+        [terms(v).length ? `it used ${terms(v).join(", ")}` : "", words(v) > VERDICT_BODY_MAX ? `it ran to ${words(v)} words, the limit is ${VERDICT_BODY_MAX}` : ""].filter(Boolean).join(" and ");
+      if (r.parsed_output && problem(r.parsed_output)) r = await ask(`\nYour last draft failed: ${problem(r.parsed_output)}. Fix that.`);
+      if (r.stop_reason === "refusal" || !r.parsed_output || problem(r.parsed_output)) return Response.json({ ...fallback, error: "Couldn't write it short and plain enough; used the built-in verdict" });
+      return Response.json({ source: "claude", rivals: [], pushback: [], verdict: r.parsed_output } satisfies CoachResponse);
     }
 
     const step = stepByKey(body.board ?? "customer") ?? getStep(2);

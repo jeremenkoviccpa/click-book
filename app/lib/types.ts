@@ -203,6 +203,17 @@ export interface PlainSummary {
   pass: string;
 }
 
+/** The six-line verdict that opens the one-pager. Empty lines fall back to the built-in ones. */
+export interface VerdictSummary {
+  source: "claude" | "built-in" | "edited";
+  bet: string;
+  backup: string;
+  why: string;
+  weak: string;
+  test: string;
+  pass: string;
+}
+
 export type HypothesisSlot = "customer" | "problem" | "approach" | "competitors" | "differentiation";
 
 export interface TimerState {
@@ -265,5 +276,6 @@ export interface Sprint {
   loops: string;
   testPlan?: TestPlan;
   plain?: PlainSummary;
+  verdict?: VerdictSummary;
   research?: Partial<Record<ResearchResult["kind"], ResearchResult>>;
 }

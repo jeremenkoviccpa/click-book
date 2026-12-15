@@ -218,8 +218,22 @@ details summary { cursor: pointer; font-size: 12.5px; color: var(--muted); }
 .op-plain b { font-weight: 600; }
 .set-by { color: var(--muted, #777); font-size: 0.9em; font-style: italic; }
 .card.locked { border-left: 4px solid var(--accent); }
+.op-verdict { margin: 18px 0 14px; padding: 16px 20px; border: 2px solid var(--ink); border-radius: 8px; background: #fffaf6; }
+.op-verdict dl, .op-plain dl { display: grid; grid-template-columns: 150px 1fr; gap: 10px 16px; margin: 8px 0 0; }
+.op-verdict dt { font-weight: 700; font-size: 16px; }
+.op-verdict dd { margin: 0; font-size: 18px; line-height: 1.35; }
+.op-plain dt { font-weight: 600; color: var(--muted); font-size: 13px; }
+.op-plain dd { margin: 0; font-size: 14px; line-height: 1.4; }
+.verdict-page { min-height: 640px; }
+.bullets { margin: 2px 0 6px; padding-left: 16px; }
+.bullets li { margin: 1px 0; }
+span.warn { color: var(--warn); font-weight: 600; }
+.onepager + .onepager { margin-top: 24px; }
+.approaches .tag { white-space: nowrap; }
+.verdict-card { border: 2px solid var(--ink); }
+.verdict-card .verdict-line { display: grid; grid-template-columns: 110px 1fr; align-items: center; gap: 8px; font-weight: 600; }
 .op-hypo { margin: 10px 0; padding: 8px 12px; border-left: 4px solid var(--accent); background: #fdf6f2; }
-.op-hypo p { font-family: Georgia, serif; font-size: 17px; margin: 2px 0 0; line-height: 1.3; }
+.op-hypo p { font-family: Georgia, serif; font-size: 15px; margin: 2px 0 0; line-height: 1.3; }
 .op-grid { display: grid; grid-template-columns: 1fr 260px 1.1fr; gap: 18px; }
 .op-grid dl { display: grid; grid-template-columns: 82px 1fr; gap: 3px 8px; margin: 0; }
 .op-grid dt { font-weight: 700; color: var(--muted); }
@@ -279,7 +293,8 @@ span.mini { display: inline-block; padding: 2px 7px; font-size: 12px; border-rad
 .testplan textarea { field-sizing: content; min-height: 3.2em; }
 .pre { white-space: pre-wrap; font: inherit; margin: 0; }
 .page2 { margin-top: 24px; }
-.tp-print { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px 18px; }
+.tp-print { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 24px; }
+.tp-print .bullets li { font-size: 13px; }
 .tp-print .tp-main { grid-column: 1 / -1; }
 .tp-print p { white-space: pre-wrap; margin: 2px 0 6px; font-size: 13px; }
 .research-print { margin: 4px 0; padding-left: 18px; }
@@ -291,6 +306,7 @@ span.mini { display: inline-block; padding: 2px 7px; font-size: 12px; border-rad
   .print-page { padding: 0; }
   .onepager { border: none; padding: 0; max-width: none; zoom: 0.78; }
   .op-grid, .lens-row, .onepager section { break-inside: avoid; }
+  .verdict-page { break-after: page; min-height: 0; zoom: 1; }
   .page2 { break-before: page; margin-top: 0; }
 }
 

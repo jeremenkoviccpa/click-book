@@ -10,7 +10,7 @@ export interface CoachNote {
 }
 
 export interface CoachRequest {
-  task: "rivals" | "scales" | "loops" | "testplan" | "plain";
+  task: "rivals" | "scales" | "loops" | "testplan" | "plain" | "verdict";
   /** The board's answer was set by the Decider: no rivals, no pushback. */
   locked?: boolean;
   board?: BoardKey;
@@ -43,6 +43,8 @@ export interface CoachResponse {
   testPlan?: Omit<TestPlan, "source">;
   /** "plain" task, Claude only. The client builds the built-in summary itself. */
   plain?: Omit<PlainSummary, "source">;
+  /** "verdict" task, Claude only: why, weak, test and pass. Names come from the sprint. */
+  verdict?: { why: string; weak: string; test: string; pass: string };
   error?: string;
 }
 
@@ -249,7 +251,7 @@ function cap(s: string) {
 
 export function builtInResponse(req: CoachRequest): CoachResponse {
   if (req.task === "scales") return { source: "built-in", rivals: [], pushback: [], scales: builtInScales(req.digest) };
-  if (req.task === "testplan" || req.task === "plain") return { source: "built-in", rivals: [], pushback: [] };
+  if (req.task === "testplan" || req.task === "plain" || req.task === "verdict") return { source: "built-in", rivals: [], pushback: [] };
   // Decider input is not up for debate: nothing to propose, nothing to push back on.
   if (req.locked) return { source: "built-in", rivals: [], pushback: [] };
   if (req.task === "loops") return { source: "built-in", rivals: [], pushback: [], plan: builtInLoops(req.digest) };

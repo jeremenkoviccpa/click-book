@@ -6,7 +6,8 @@ import { chartFlags, diffPoints, rankAxisPairs } from "@/lib/chart";
 import { builtInResponse, localPushback, type CoachResponse, type ScaleIdea } from "@/lib/coach";
 import { assembleHypothesis, SLOT_LABELS, SLOT_SOURCE_STEP } from "@/lib/hypothesis";
 import { deciderName, isLocked, lockedText } from "@/lib/locked";
-import { builtInPlain, plainLines, plainProblems, summaryDigest } from "@/lib/summary";
+import { builtInPlain, plainLines, plainProblems, sprintTerms, summaryDigest } from "@/lib/summary";
+import { builtInVerdict, VERDICT_MAX_WORDS, verdictDigest, verdictLines, verdictWordCount, type VerdictKey } from "@/lib/verdict";
 import { ADVANTAGE_TAGS, COMPETITOR_TAGS, OPTION_COLORS, optionLetter, PRINCIPLE_TAGS, SCORECARD } from "@/lib/method";
 import { advantage, approaches, competitors, decisionsDigest, firstPick, gorilla, lensWins, noteText, pickedNotes, scaleById, uid } from "@/lib/sprint";
 import { liveSteps, suggestedMinutes, type StepDef } from "@/lib/steps";
@@ -746,6 +747,7 @@ function FirstTest({ sprint, update }: P) {
     update((d) => { d.testPlan = { ...(d.testPlan ?? builtInTestPlan(d)), [k]: v, source: "edited" }; });
   return (
     <div className="form">
+      {plan && <VerdictEditor sprint={sprint} update={update} />}
       <blockquote className="hypothesis small">{h.sentence}</blockquote>
       <p className="muted small">
         Weakest on the scorecard: {weakest.map((id) => `${SCORECARD.find((q) => q.id === id)?.q} (${ANSWER_LABEL[card[id] ?? "unset"]})`).join(", ")}.
@@ -768,6 +770,47 @@ function FirstTest({ sprint, update }: P) {
         </div>
       )}
       {plan && <PlainSummaryEditor sprint={sprint} update={update} />}
+    </div>
+  );
+}
+
+/** The six-line verdict that opens the one-pager and this step: read this, skip the rest. */
+function VerdictEditor({ sprint, update }: { sprint: Sprint; update: Update }) {
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState("");
+  const lines = verdictLines(sprint);
+  const words = verdictWordCount(sprint);
+  const gen = async () => {
+    setBusy(true);
+    setNote("");
+    const r = await coach<CoachResponse>({ task: "verdict", notes: [], digest: verdictDigest(sprint) });
+    const ok = r?.source === "claude" && r.verdict;
+    if (!ok) setNote(r?.error ?? "Built from your decisions. Add the API key for a version written by Claude.");
+    update((d) => {
+      const base = builtInVerdict(d);
+      d.verdict = ok ? { ...base, ...r!.verdict!, source: "claude" } : { ...base, source: "built-in" };
+    });
+    setBusy(false);
+  };
+  const set = (k: VerdictKey, v: string) =>
+    update((d) => { d.verdict = { ...(d.verdict ?? { ...builtInVerdict(d), source: "built-in" }), [k]: v, source: "edited" }; });
+  return (
+    <div className="card verdict-card">
+      <h3>Verdict</h3>
+      <p className="muted small">What gets read first, on screen and on page 1 of the PDF. One line each, {VERDICT_MAX_WORDS} words at most.</p>
+      <div className="row">
+        <button onClick={gen} disabled={busy}>{busy ? "Writing…" : sprint.verdict ? "Write again" : "Write the verdict"}</button>
+        <span className={`small ${words > VERDICT_MAX_WORDS ? "warn" : "muted"}`}>{words} of {VERDICT_MAX_WORDS} words</span>
+      </div>
+      {note && <div className="muted small">{note}</div>}
+      {lines.map((l) => (
+        <label key={l.key} className="verdict-line">{l.label}
+          <textarea rows={l.text.length > 80 ? 2 : 1} value={l.text} onChange={(e) => set(l.key, e.target.value)} />
+        </label>
+      ))}
+      {lines.filter((l) => l.key !== "bet" && l.key !== "backup" && sprintTerms(l.text).length).map((l) => (
+        <div key={l.key} className="flag warn">! {l.label} uses "{sprintTerms(l.text).join('", "')}". Say it the way you'd tell a friend.</div>
+      ))}
     </div>
   );
 }
