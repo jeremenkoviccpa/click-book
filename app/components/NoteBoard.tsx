@@ -30,7 +30,7 @@ interface Props {
   flat?: boolean;
   /** Extra limit on picks, e.g. a 4th principle only with the Decider's OK. */
   maxPicks?: number;
-  /** Offer the 5-minute group rewording timer once picks exist (principles). */
+  /** Offer a short round of group rewording once picks exist (principles). */
   reword?: boolean;
 }
 
