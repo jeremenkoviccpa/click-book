@@ -2,7 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod/v4";
 import { ahrefsEnabled, keywordStats, siteStats } from "@/lib/ahrefs";
-import { collectSources, domainOf, matchApproachIds, researchNotes, sourceList, toIndexes, type ResearchBlock, type ResearchRequest } from "@/lib/research";
+import { approachLetter, approachList, collectSources, domainOf, researchNotes, sourceList, toIndexes, type ResearchBlock, type ResearchRequest } from "@/lib/research";
 import type { ApproachEvidence, CompetitorFinding, ResearchResult } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -36,12 +36,12 @@ const CompetitionSchema = z.object({
     .describe("4 to 8 alternatives, most important first, including any the team listed that the research supports"),
 });
 
-const ApproachSchema = z.object({
+const approachSchema = (letters: [string, ...string[]]) => z.object({
   summary: z.string().describe("2-3 sentences comparing the approaches on the evidence"),
   country: z.string().describe("Two-letter code of the main market for search-volume data, e.g. us"),
   approaches: z.array(
     z.object({
-      optionId: z.string().describe("The approach id exactly as given"),
+      optionId: z.enum(letters).describe("The approach's letter exactly as given, e.g. A"),
       customer: z.string().describe("Customer lens: evidence on whether it would really fix the problem and be easy to use"),
       pragmatic: z.string().describe("Pragmatic lens: evidence on how fast and cheap it is to build (lookalikes, available APIs, data)"),
       growth: z.string().describe("Growth lens: evidence of demand and how people would find it"),
@@ -62,7 +62,7 @@ The team already listed these alternatives: ${body.known?.length ? body.known.jo
 
 Research how this customer solves this problem today. Cover direct competitors, substitutes and manual workarounds, and doing nothing. Check the ones the team listed and look for important ones they missed, including anything launched or changed in the last 12 months. For each, find what it is, who uses it, recent moves, pricing if relevant, and where it falls short for this customer. Then say which one is the "800-pound gorilla" (the default choice) and why.`;
   }
-  const list = (body.approaches ?? []).map((a) => `- [${a.id}] ${a.text}${a.summary ? ` — ${a.summary}` : ""}`).join("\n");
+  const list = approachList(body.approaches ?? []);
   return `${ctx}
 
 The team is choosing between these approaches:
@@ -117,7 +117,8 @@ export async function POST(req: Request) {
     if (!findings) return Response.json({ error: "The web search came back empty. Try again." }, { status: 502 });
 
     // 2. Structure the findings. No tools here, so structured output is allowed.
-    const structurePrompt = `Research findings (numbers in brackets point to the sources below):\n\n${findings}\n\nSources:\n${sourceList(sources)}\n\nOrganise these findings. Use only facts from the findings; cite source numbers.`;
+    const approachesBlock = body.kind === "approaches" ? `\n\nThe approaches, by letter (use these letters as optionId, one entry per approach):\n${approachList(body.approaches ?? [])}` : "";
+    const structurePrompt = `Research findings (numbers in brackets point to the sources below):\n\n${findings}\n\nSources:\n${sourceList(sources)}${approachesBlock}\n\nOrganise these findings. Use only facts from the findings; cite source numbers.`;
     const base = { model: MODEL, max_tokens: 8000, system: SYSTEM, messages: [{ role: "user" as const, content: structurePrompt }] };
 
     const result: ResearchResult = {
@@ -154,9 +155,11 @@ export async function POST(req: Request) {
       return Response.json(result);
     }
 
-    const r = await client.messages.parse({ ...base, output_config: { format: zodOutputFormat(ApproachSchema) } });
+    const opts = body.approaches ?? [];
+    if (!opts.length) return Response.json({ error: "No approaches to research." }, { status: 400 });
+    const letters = opts.map((_, i) => approachLetter(i)) as [string, ...string[]];
+    const r = await client.messages.parse({ ...base, output_config: { format: zodOutputFormat(approachSchema(letters)) } });
     if (r.stop_reason === "refusal" || !r.parsed_output) return Response.json({ error: "Couldn't organise the research. Try again." }, { status: 502 });
-    const ids = new Set((body.approaches ?? []).map((a) => a.id));
     const out = r.parsed_output;
     let kw: Awaited<ReturnType<typeof keywordStats>> = { stats: [] };
     if (ahrefsEnabled()) {
@@ -165,12 +168,11 @@ export async function POST(req: Request) {
     } else {
       notes.push("Add AHREFS_API_KEY to show monthly search volume for each approach.");
     }
-    const resolved = matchApproachIds(out.approaches.map((a) => a.optionId), body.approaches ?? []);
-    const unmatched = out.approaches.filter((_, i) => !resolved[i]).map((a) => a.optionId);
-    if (unmatched.length) notes.push(`Couldn't match ${unmatched.length} researched approach(es) to the list: ${unmatched.join(", ")}.`);
+    const idByLetter = new Map(opts.map((o, i) => [approachLetter(i), o.id]));
+    const seen = new Set<string>();
     const approaches: ApproachEvidence[] = out.approaches
-      .map((a, i) => ({ a, id: resolved[i] }))
-      .filter((x): x is { a: (typeof out.approaches)[number]; id: string } => !!x.id && ids.has(x.id))
+      .map((a) => ({ a, id: idByLetter.get(a.optionId) }))
+      .filter((x): x is { a: (typeof out.approaches)[number]; id: string } => !!x.id && !seen.has(x.id) && !!seen.add(x.id))
       .map(({ a, id }) => {
         const phrases = new Set(a.searchPhrases.map((p) => p.trim().toLowerCase()));
         return {
@@ -184,6 +186,8 @@ export async function POST(req: Request) {
           sources: toIndexes(a.sources, sources),
         };
       });
+    const missing = opts.map((o, i) => (seen.has(o.id) ? "" : approachLetter(i))).filter(Boolean);
+    if (missing.length) notes.push(`No evidence came back for approach ${missing.join(", ")}. Run the research again to fill ${missing.length > 1 ? "them" : "it"} in.`);
     result.summary = out.summary;
     result.approaches = approaches;
     return Response.json(result);

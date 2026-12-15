@@ -1,6 +1,7 @@
 // Turning a web-search answer from Claude into numbered sources and notes. Pure functions,
 // so the parsing is tested without calling the API.
 
+import { optionLetter } from "./method";
 import type { CompetitorFinding, KeywordStat, ResearchResult, SiteStats, Source } from "./types";
 
 /** Body of POST /api/research. */
@@ -144,25 +145,15 @@ export function researchDigest(r?: Partial<Record<ResearchResult["kind"], Resear
   return lines.join("\n");
 }
 
+/** The letter an approach has on the lens charts (A, B, C…), also used to label it for the model. */
+export const approachLetter = optionLetter;
+
 /**
- * Maps the ids the model returned for researched approaches back to our option ids.
- * Models sometimes wrap the id in brackets, add spaces, or return the approach text;
- * an exact-match filter then drops every approach without a word. Falls back to list
- * order when the counts match and nothing else matched. Returns undefined where unknown.
+ * The approaches as a lettered list for the model. Option ids are random, and the model
+ * doesn't copy them back reliably (it makes up slugs and reorders), so it gets letters.
  */
-export function matchApproachIds(returned: string[], known: { id: string; text: string }[]): (string | undefined)[] {
-  const norm = (x: string) => x.trim().replace(/^\[|\]$/g, "").trim().toLowerCase();
-  const byId = new Map(known.map((k) => [norm(k.id), k.id]));
-  const byText = new Map(known.map((k) => [norm(k.text), k.id]));
-  const out = returned.map((r) => {
-    const n = norm(r);
-    return byId.get(n) ?? byText.get(n) ?? known.find((k) => n.includes(norm(k.id)))?.id;
-  });
-  const used = new Set(out.filter(Boolean));
-  if (returned.length === known.length && used.size === 0) return known.map((k) => k.id);
-  // Don't map two results to the same option.
-  const seen = new Set<string>();
-  return out.map((id) => (id && !seen.has(id) ? (seen.add(id), id) : undefined));
+export function approachList(approaches: { text: string; summary?: string }[]): string {
+  return approaches.map((a, i) => `- [${approachLetter(i)}] ${a.text}${a.summary ? ` — ${a.summary}` : ""}`).join("\n");
 }
 
 /**

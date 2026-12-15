@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { keywordStats, siteStats } from "@/lib/ahrefs";
-import { citedSources, collectSources, competitorNote, compactNumber, domainOf, keywordLine, matchApproachIds, researchNotes, statsLine, toIndexes, type ResearchBlock } from "@/lib/research";
+import { approachLetter, approachList, citedSources, collectSources, competitorNote, compactNumber, domainOf, keywordLine, researchNotes, statsLine, toIndexes, type ResearchBlock } from "@/lib/research";
 import { newSprint } from "@/lib/sprint";
 import type { ResearchResult } from "@/lib/types";
 import { builtInTestPlan, riskiestAssumption, testPlanText, weakestParts } from "@/lib/testplan";
@@ -121,17 +121,11 @@ describe("first test plan", () => {
   });
 });
 
-describe("matchApproachIds", () => {
-  const known = [{ id: "n_a1", text: "Tonight's pick" }, { id: "n_b2", text: "Share to Closish" }];
-  it("matches exact, bracketed, spaced and text ids", () => {
-    expect(matchApproachIds(["n_a1", "[n_b2]"], known)).toEqual(["n_a1", "n_b2"]);
-    expect(matchApproachIds([" N_B2 ", "tonight's pick"], known)).toEqual(["n_b2", "n_a1"]);
-  });
-  it("falls back to list order when nothing matches and counts agree", () => {
-    expect(matchApproachIds(["A", "B"], known)).toEqual(["n_a1", "n_b2"]);
-  });
-  it("leaves unknown ids undefined and never maps two results to one option", () => {
-    expect(matchApproachIds(["n_a1", "n_a1", "zzz"], known)).toEqual(["n_a1", undefined, undefined]);
+describe("approachList", () => {
+  it("labels approaches with the chart letters, never the random ids", () => {
+    const list = approachList([{ text: "Tonight's pick", summary: "Why. How." }, { text: "Group pick" }]);
+    expect(list).toBe("- [A] Tonight's pick — Why. How.\n- [B] Group pick");
+    expect(approachLetter(6)).toBe("G");
   });
 });
 
