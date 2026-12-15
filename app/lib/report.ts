@@ -6,12 +6,12 @@
 import { assembleHypothesis } from "./hypothesis";
 import { deciderName, firstSentence } from "./locked";
 import { SCORECARD } from "./method";
-import { advantage, approaches, competitors, firstPick, gorilla, lensWins, noteText, pickedNotes, scaleById } from "./sprint";
+import { advantage, approachLetter, approaches, competitors, firstPick, gorilla, lensWins, noteText, pickedNotes, scaleById } from "./sprint";
 import { plainLines, sprintTerms } from "./summary";
 import { riskiestAssumption, weakestParts } from "./testplan";
 import { missedLenses, toBullets } from "./verdict";
 import { chartFlags, diffPoints } from "./chart";
-import { DECISIONS, decisionState, stateText, statusLine } from "./decider";
+import { DECISIONS, decisionState, stateText, statusLine, isDrafted } from "./decider";
 import type { DecisionKey, Lens, Note, Scale, Sprint } from "./types";
 
 const clean = (t: string) => t.replace(/\s+/g, " ").trim();
@@ -82,7 +82,7 @@ export function plainVerdict(s: Sprint): PlainVerdictLine[] {
   const backupText = noteText(s, "options", s.backup);
   const fallback = backupText ? `We switch to ${/^[^:]{1,40}:/.test(backupText) ? backupText : lowerStart(backupText)}` : "";
   const lines: PlainVerdictLine[] = [
-    { key: "build", label: "What we build first", text: endDot(firstSentence(build)) },
+    { key: "build", label: "The bet", text: endDot(firstSentence(build)) },
     { key: "why", label: "Why", text: endDot(firstSentence(why)) },
     { key: "risk", label: "The risk", text: endDot(firstSentence(risk)) },
     { key: "fallback", label: "If it doesn't work", text: endDot(fallback) },
@@ -307,7 +307,7 @@ export const PAGE_INTROS: Record<ReportPageKey, PageIntro> = {
   wins: { title: "Magic Lenses: who keeps winning", what: "How many charts put each approach in the top right." },
   decide: { title: "Decide", what: "We looked for the approach that keeps winning, then picked one to bet on and one to fall back on." },
   hypothesis: { title: "Founding Hypothesis", what: "Everything we decided, in one sentence we can prove wrong. Customers fill in the scorecard, not us." },
-  test: { title: "First test", what: "Round 1: the smallest, fastest test of the part we are least sure about." },
+  test: { title: "Test round 1", what: "The smallest, fastest test of the part we are least sure about. It shows the pitch before anything is built." },
   rounds: { title: "Test rounds", what: "What customers did in each round, and the scorecard they filled in for us." },
 };
 
@@ -482,9 +482,9 @@ export function plainReasons(text: string): string[] {
   return toBullets(text).map((b) => b.replace(/\s*\([^)]*\)/g, "").replace(/\s+([,.;:])/g, "$1").replace(/\s{2,}/g, " ").trim());
 }
 
-export function lensWhat(l: LensChart): string {
+export function lensWhat(l: LensChart, s?: Sprint): string {
   if (l.day1) return `Our differentiation chart as a lens: does each approach deliver “${l.x.high}” and “${l.y.high}”?`;
-  const who = l.rival ? `Through the eyes of ${withArticle(l.rival.replace(/^./, (c) => c.toLowerCase()))}: ` : "From the Decider's own criteria: ";
+  const who = l.rival ? `Through the eyes of ${withArticle(l.rival.replace(/^./, (c) => c.toLowerCase()))}: ` : s && isDrafted(s, "criteria") ? `From criteria drafted for ${deciderName(s)}: ` : "From the Decider's own criteria: ";
   return `${who}${l.x.high.replace(/^./, (c) => c.toLowerCase())}, and ${l.y.high.replace(/^./, (c) => c.toLowerCase())}?`;
 }
 
@@ -566,4 +566,55 @@ export function ownerFor(s: Sprint, index: number, fallback: string): string {
 export function alsoConsidered(s: Sprint): Note[] {
   const kept = new Set(s.boards.competition.picked);
   return s.boards.competition.notes.filter((n) => !kept.has(n.id) && (n.tag === "nothing" || n.tag === "substitute"));
+}
+
+/** How far a dot is from changing sides: points inside the top right, or points still needed to get in. */
+export interface CloseCall { name: string; chart: string; inside: boolean; by: number }
+
+/**
+ * The placements a small nudge would flip, closest first. The dots are placed by hand,
+ * so the wins count should be read with these in view.
+ */
+export function closeCalls(s: Sprint, margin = 5): CloseCall[] {
+  const out: CloseCall[] = [];
+  for (const l of lensCharts(s))
+    for (const o of approaches(s)) {
+      const p = l.positions[o.id];
+      if (!p) continue;
+      const inside = p.x > 50 && p.y > 50;
+      const by = inside ? Math.min(p.x, p.y) - 50 : Math.max(50 - p.x, 50 - p.y);
+      if (by <= margin) out.push({ name: approachName(o.text), chart: l.name, inside, by });
+    }
+  return out.sort((a, b) => a.by - b.by);
+}
+
+/** One line per drafted call, saying what was drafted, for the page the Decider confirms. */
+export function draftedCalls(s: Sprint): Array<{ key: DecisionKey; title: string; answer: string }> {
+  const quote = (ids: string[]) => ids.map((id) => right(scaleById(s, id))).filter(Boolean).map((x) => `“${x}”`).join(" and ");
+  const named = (id?: string | null) => {
+    const o = id ? s.boards.options.notes.find((n) => n.id === id) : undefined;
+    return o ? `${approachLetter(s, o.id)} (${approachName(o.text)})` : "not picked";
+  };
+  const answer = (key: DecisionKey): string => {
+    switch (key) {
+      case "customer": return firstPick(s, "customer");
+      case "problem": return firstPick(s, "problem");
+      case "advantages": return "One capability, one insight and one motivation, as written on the Basics page";
+      case "competitors": {
+        const g = gorilla(s);
+        const rest = competitors(s).filter((c) => c.id !== g?.id).map((c) => c.text);
+        return `${g ? `${g.text} is the one to beat` : "No one to beat picked"}${rest.length ? `; also on the list: ${rest.join(", ")}` : ""}`;
+      }
+      case "differentiators": return `${quote(s.axes.filter(Boolean) as string[])} as the two scales of our chart`;
+      case "principles": return decidedLine(s, "principles").replace(/[.]$/, "");
+      case "options": {
+        const kept = approaches(s);
+        const dropped = s.boards.options.notes.filter((n) => n.text.trim() && !kept.some((k) => k.id === n.id));
+        return `${kept.length} approaches to compare (${kept.map((o) => approachLetter(s, o.id)).join(", ")})${dropped.length ? `; dropped: ${dropped.map((o) => `${approachLetter(s, o.id)} (${approachName(o.text)})`).join(", ")}` : ""}`;
+      }
+      case "criteria": return (s.pickedCriteria ?? []).map((c, i) => (i ? c.replace(/^./, (x) => x.toLowerCase()) : c)).join(", and ");
+      case "bet": return `Top bet ${named(s.topBet)}, backup ${named(s.backup)}`;
+    }
+  };
+  return DECISIONS.filter((d) => decisionState(s, [d.key]) === "drafted").map((d) => ({ key: d.key, title: d.title, answer: answer(d.key) }));
 }

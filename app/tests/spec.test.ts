@@ -290,3 +290,39 @@ describe("test rounds", () => {
     expect(overallReading([round([true, false, false, false]), round([true, true, true, true])]).verdict).toBe("clicks");
   });
 });
+
+describe("approach colours", () => {
+  it("gives every letter from A to J its own colour", async () => {
+    const { OPTION_COLORS } = await import("@/lib/method");
+    expect(new Set(OPTION_COLORS).size).toBe(OPTION_COLORS.length);
+    expect(OPTION_COLORS.length).toBeGreaterThanOrEqual(10);
+  });
+});
+
+describe("report honesty checks", () => {
+  it("lists every drafted call on the confirm page, and none that are decided", async () => {
+    const { draftedCalls } = await import("@/lib/report");
+    const { DECISIONS, decisionState } = await import("@/lib/decider");
+    const { newSprint } = await import("@/lib/sprint");
+    const s = newSprint();
+    s.setup.decider = "Ada";
+    s.drafted = { advantages: { by: "notes", at: "2026-01-01T00:00:00.000Z" }, principles: { by: "notes", at: "2026-01-01T00:00:00.000Z" } };
+    const want = DECISIONS.filter((d) => decisionState(s, [d.key]) === "drafted").map((d) => d.key);
+    expect(draftedCalls(s).map((c) => c.key)).toEqual(want);
+    expect(want).toContain("advantages");
+    expect(draftedCalls(s).every((c) => c.answer.trim().length > 0)).toBe(true);
+  });
+
+  it("flags placements a small nudge would flip, closest first", async () => {
+    const { closeCalls } = await import("@/lib/report");
+    const { newSprint } = await import("@/lib/sprint");
+    const s = newSprint();
+    s.boards.options.notes = [
+      { id: "a", text: "Alpha: one", votes: 0 }, { id: "b", text: "Beta: two", votes: 0 }, { id: "c", text: "Gamma: three", votes: 0 },
+    ] as typeof s.boards.options.notes;
+    s.boards.options.picked = ["a", "b", "c"];
+    s.lenses = [{ ...s.lenses[0], positions: { a: { x: 55, y: 80 }, b: { x: 70, y: 48 }, c: { x: 90, y: 90 } } }];
+    const calls = closeCalls(s);
+    expect(calls.map((c) => [c.name, c.inside, c.by])).toEqual([["Beta", false, 2], ["Alpha", true, 5]]);
+  });
+});

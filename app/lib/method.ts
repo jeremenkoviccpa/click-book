@@ -87,5 +87,7 @@ export const SCORECARD: Array<{ id: string; q: string }> = [
 ];
 
 /** Colours/letters for approaches on the lens charts. */
-export const OPTION_COLORS = ["#e4572e", "#2e86ab", "#4c9f38", "#a23b72", "#f18f01", "#6a4c93", "#3d5a80"];
+// One colour per letter. Dropped approaches keep their letter, so a board can run past G:
+// keep this list longer than the seven approaches a sprint may keep, or two letters share a colour.
+export const OPTION_COLORS = ["#e4572e", "#2e86ab", "#4c9f38", "#a23b72", "#f18f01", "#6a4c93", "#3d5a80", "#8a5a44", "#d9739a", "#5b6268"];
 export const optionLetter = (i: number) => String.fromCharCode(65 + i);

@@ -39,11 +39,58 @@ function Check({ x, y }: { x: number; y: number }) {
   return <path className="sb-accent-line" d={`M ${x - 20} ${y} L ${x - 4} ${y + 16} L ${x + 24} ${y - 18}`} />;
 }
 
+function Chat({ x, y }: { x: number; y: number }) {
+  return (
+    <g className="sb-ink">
+      <path d={`M ${x - 44} ${y - 26} h 52 a 8 8 0 0 1 8 8 v 22 a 8 8 0 0 1 -8 8 h -30 l -12 12 v -12 h -10 a 8 8 0 0 1 -8 -8 v -22 a 8 8 0 0 1 8 -8 Z`} />
+      <path d={`M ${x + 2} ${y + 26} h 34 a 8 8 0 0 1 8 8 v 16 a 8 8 0 0 1 -8 8 h -4 v 10 l -10 -10 h -20 a 8 8 0 0 1 -8 -8`} />
+    </g>
+  );
+}
+
+function Envelope({ x, y }: { x: number; y: number }) {
+  return (
+    <g className="sb-ink">
+      <rect x={x - 46} y={y - 28} width={92} height={62} rx={6} />
+      <path d={`M ${x - 46} ${y - 22} L ${x} ${y + 8} L ${x + 46} ${y - 22}`} />
+    </g>
+  );
+}
+
+function Video({ x, y }: { x: number; y: number }) {
+  return (
+    <g className="sb-ink">
+      <rect x={x - 30} y={y - 50} width={60} height={104} rx={9} />
+      <path d={`M ${x - 9} ${y - 14} L ${x + 13} ${y + 2} L ${x - 9} ${y + 18} Z`} />
+    </g>
+  );
+}
+
+function Blocks({ x, y }: { x: number; y: number }) {
+  return (
+    <g className="sb-ink">
+      <rect x={x - 46} y={y - 30} width={40} height={40} rx={6} />
+      <rect x={x + 6} y={y - 30} width={40} height={40} rx={6} />
+      <rect x={x - 20} y={y + 20} width={40} height={40} rx={6} />
+    </g>
+  );
+}
+
+/** Where the customer is, drawn from the caption's own words; a person and a pin when nothing fits. */
+function whereArt(caption: string, cx: number) {
+  const c = caption.toLowerCase();
+  if (/\b(email|inbox|newsletter|digest)\b/.test(c)) return <Envelope x={cx} y={82} />;
+  if (/\b(chat|friends?|group|dm|message|text)\b/.test(c)) return <Chat x={cx} y={74} />;
+  if (/\b(video|reel|tiktok|instagram|feed|post|scroll\w*|bio)\b/.test(c)) return <Video x={cx} y={86} />;
+  if (/\b(partner|api|app store|another app|dashboard)\b/.test(c)) return <Blocks x={cx} y={74} />;
+  return (<><Person x={cx - 40} y={60} /><Pin x={cx + 44} y={78} /></>);
+}
+
 /** The captions are the content; the drawings only hint at each moment. */
 export function Storyboard({ panels, doodle, height = 330 }: { panels: [string, string, string]; doodle?: string; height?: number }) {
   if (doodle) return <img className="sb-doodle" src={doodle} alt="Sketch of how the approach works" />;
   const art = [
-    (cx: number) => (<><Person x={cx - 40} y={60} /><Pin x={cx + 44} y={78} /></>),
+    (cx: number) => whereArt(panels[0], cx),
     (cx: number) => <Phone x={cx} y={86} />,
     (cx: number) => (<><Phone x={cx - 34} y={86} lines={2} /><Check x={cx + 50} y={84} /></>),
   ];

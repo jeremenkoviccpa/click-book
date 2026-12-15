@@ -365,6 +365,8 @@ export interface Sprint {
     standIn?: string;
     /** Where the Decider replies besides the PDF, e.g. a chat tool. */
     replyChannel?: string;
+    /** When the Decider is asked to answer by, as it should read on the confirm page ("Thu Dec 17"). */
+    replyBy?: string;
     /** The two sprint days in plain words, e.g. "Tue 16 and Wed 17 Dec". */
     dates?: string;
     /** Who people can reach for anything urgent while the team is offline. */

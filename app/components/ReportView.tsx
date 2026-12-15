@@ -12,7 +12,7 @@ import { storyFor } from "@/lib/story";
 import { Storyboard } from "./Storyboard";
 import {
   alsoConsidered, approachName, approachRest, basics, overallStatus, ownerFor, pageStatus, betMisses, decidedLine, hypothesisSentence, lead, lensCharts, lensDecided, lensWhat, nextSteps, numberedSteps, plainReasons,
-  PAGE_INTROS, pageOneProblems, plainVerdict, scalePicks, winBars, type ReportPageKey,
+  PAGE_INTROS, closeCalls, draftedCalls, pageOneProblems, plainVerdict, scalePicks, winBars, type ReportPageKey,
 } from "@/lib/report";
 import { approachColor, approachLetter, approaches, competitors, pickedNotes } from "@/lib/sprint";
 import { isDrafted } from "@/lib/decider";
@@ -26,8 +26,11 @@ import { useSprint } from "./useSprint";
 const US = "#e4572e";
 const RIVALS = ["#1d1b18", "#2e86ab", "#4c9f38", "#a23b72", "#f18f01", "#6a4c93", "#3d5a80", "#8d99ae"];
 
-function Page({ n, total, s, intro, decided, status, children, className = "" }: {
-  n: number; total: number; s: Sprint; intro?: { title: string; what: string }; decided?: string; status?: { state: string; text: string }; children: ReactNode; className?: string;
+/** The red line never says "decided" for an answer the Decider hasn't made. */
+const lineLabel = (state?: string) => (state === "drafted" ? "What’s drafted" : state === "proposed" ? "What’s proposed" : "What we decided");
+
+function Page({ n, total, s, intro, decided, label, status, children, className = "" }: {
+  n: number; total: number; s: Sprint; intro?: { title: string; what: string }; decided?: string; label?: string; status?: { state: string; text: string }; children: ReactNode; className?: string;
 }) {
   return (
     <section className={`rp-page ${className}`}>
@@ -37,7 +40,7 @@ function Page({ n, total, s, intro, decided, status, children, className = "" }:
           <h1>{intro.title}</h1>
           <dl className="rp-lines">
             <dt>What it is</dt><dd>{intro.what}</dd>
-            {decided && <><dt className="decided">What we decided</dt><dd className="decided">{decided}</dd></>}
+            {decided && <><dt className="decided">{label ?? lineLabel(status?.state)}</dt><dd className="decided">{decided}</dd></>}
           </dl>
         </header>
       )}
@@ -54,16 +57,16 @@ function Bullets({ text }: { text: string }) {
 }
 
 /** The companies on the differentiator charts, with a legend naming every one. */
-function entities(s: Sprint): { ents: StripEntity[]; legend: ReactNode } {
+function entities(s: Sprint): { ents: StripEntity[]; legend: (scored?: Set<string>) => ReactNode } {
   const comps = competitors(s);
   const g = s.boards.competition.gorillaId;
   const ents: StripEntity[] = [{ id: "us", color: US, us: true }, ...comps.map((c, i) => ({ id: c.id, color: RIVALS[i % RIVALS.length] }))];
   return {
     ents,
-    legend: (
+    legend: (scored) => (
       <div className="rp-legend">
         <span><i style={{ background: US }} className="big" />{s.setup.project} (us)</span>
-        {comps.map((c, i) => <span key={c.id}><i style={{ background: RIVALS[i % RIVALS.length] }} />{c.text}{c.id === g ? " (the one to beat)" : ""}</span>)}
+        {comps.map((c, i) => (!scored || scored.has(c.id)) && <span key={c.id}><i style={{ background: RIVALS[i % RIVALS.length] }} />{c.text}{c.id === g ? " (the one to beat)" : ""}</span>)}
       </div>
     ),
   };
@@ -127,10 +130,21 @@ export function ReportView({ id }: { id: string }) {
       id: sc.id, left: sc.left, right: sc.right, scores: sc.scores, lead: lead(s, sc),
       pick: axes.has(sc.id) ? ("chosen" as const) : voted.has(sc.id) ? ("shortlist" as const) : undefined,
     }));
+  /** Who has at least one score on these scales, so the legend never names a colour that isn't drawn. */
+  const scoredOn = (custom: boolean) => new Set(s.scales.filter((sc) => sc.custom === custom).flatMap((sc) => Object.keys(sc.scores)));
   const steps = nextSteps(s);
   const jargon = pageOneProblems(s);
   const verdict = Object.fromEntries(verdictLines(s).map((l) => [l.key, l.text]));
   const misses = betMisses(s);
+  // Close calls that could change the ranking near the top: the bet, the backup, and anyone within one chart of the bet.
+  const bars = winBars(s);
+  const betWins = bars.find((w) => w.bet)?.wins ?? Math.max(0, ...bars.map((w) => w.wins));
+  const contenders = new Set(bars.filter((w) => w.bet || w.backup || w.wins >= betWins - 1).map((w) => w.name));
+  const close = closeCalls(s).filter((c) => contenders.has(c.name)).slice(0, 4);
+  const restOf = (oid?: string | null) => {
+    const text = oid ? opts.find((o) => o.id === oid)?.text : undefined;
+    return text ? approachRest(text).replace(/^./, (c) => c.toUpperCase()) : "";
+  };
   const h = hypothesisSentence(s);
   const hy = assembleHypothesis(s);
   const tp = s.testPlan;
@@ -208,7 +222,7 @@ export function ReportView({ id }: { id: string }) {
   // 3. Classic differentiators
   add("classic", (n, t) => (
     <Page n={n} total={t} s={s} {...key("classic")}>
-      {legend}
+      {legend(scoredOn(false))}
       <ScaleStrips rows={strip(false)} entities={ents} />
       <p className="rp-note">Shaded rows were voted onto the shortlist. The number on the right is our score minus the best competitor’s, out of 100.</p>
     </Page>
@@ -217,7 +231,7 @@ export function ReportView({ id }: { id: string }) {
   // 4. Custom differentiators
   add("custom", (n, t) => (
     <Page n={n} total={t} s={s} {...key("custom")}>
-      {legend}
+      {legend(scoredOn(true))}
       <ScaleStrips rows={strip(true)} entities={ents} />
       <p className="rp-note">Dark shading: the two picked for the chart. Light shading: shortlisted.</p>
     </Page>
@@ -298,7 +312,7 @@ export function ReportView({ id }: { id: string }) {
     add(`approach-${letter}`, (n, t) => (
       <Page n={n} total={t} s={s} className="rp-onepager"
         intro={{ title: `Approach ${letter}: ${approachName(o.text)}`, what: approachRest(o.text).charAt(0).toUpperCase() + approachRest(o.text).slice(1) }}
-        decided={sm?.why ? firstSentence(sm.why) : undefined} status={pageStatus(s, "approaches")}>
+        decided={sm?.why ? firstSentence(sm.why) : undefined} label="Why it could work" status={pageStatus(s, "approaches")}>
         <Storyboard panels={storyFor(s, o.id)} doodle={sm?.doodle} height={330} />
         <div className="rp-strengths">
           <span className="rp-label">Strengths</span>
@@ -314,8 +328,8 @@ export function ReportView({ id }: { id: string }) {
   lenses.forEach((l, i) => {
     add(`lens-${l.id}`, (n, t) => (
       <Page n={n} total={t} s={s} className="rp-chartpage"
-        intro={{ title: `${PAGE_INTROS.lenses.title} ${i + 1} of ${lenses.length}: ${l.name}`, what: i === 0 ? `${PAGE_INTROS.lenses.what} ${lensWhat(l)}` : lensWhat(l) }}
-        decided={`${lensDecided(s, l)}${l.placedBy ? ` Placed by ${l.placedBy}.` : ""}`} status={pageStatus(s, "lenses")}>
+        intro={{ title: `${PAGE_INTROS.lenses.title} ${i + 1} of ${lenses.length}: ${l.name}`, what: i === 0 ? `${PAGE_INTROS.lenses.what} ${lensWhat(l, s)}` : lensWhat(l, s) }}
+        decided={`${lensDecided(s, l)}${l.placedBy ? ` Placed by ${l.placedBy}.` : ""}`} label="What it shows" status={pageStatus(s, "lenses")}>
         <ReportQuad xLow={l.x.low} xHigh={l.x.high} yLow={l.y.low} yHigh={l.y.high} height={strengthLine ? 520 : 560}
           points={opts.map((o) => ({ id: o.id, label: approachName(o.text), x: l.positions[o.id]?.x ?? 50, y: l.positions[o.id]?.y ?? 50, color: color(o.id), strong: o.id === s.topBet }))} />
         {strengthLine && (
@@ -329,9 +343,13 @@ export function ReportView({ id }: { id: string }) {
     ));
   });
   add("wins", (n, t) => (
-    <Page n={n} total={t} s={s} {...key("wins")}>
+    <Page n={n} total={t} s={s} {...key("wins")} label="What it shows">
       <WinBarsChart bars={winBars(s).map((w) => ({ id: w.id, name: w.name, value: w.wins, of: w.of, color: w.bet ? US : w.backup ? "#2e86ab" : "#b8b0a2", tag: w.bet ? "top bet" : w.backup ? "backup" : undefined }))} />
       <p className="rp-note">Charts counted: {lenses.map((l) => l.name).join(" · ")}.</p>
+      <p className="rp-note">
+        This counts dots placed by hand, so a gap of one chart is a tie, not a win.
+        {close.length > 0 && <> Closest calls: {close.map((c) => (c.by === 0 ? `${c.name} sits on the middle line of the ${c.chart}` : `${c.name} ${c.inside ? "is in" : "misses"} on the ${c.chart} by ${c.by} of 100`)).join("; ")}.</>}
+      </p>
     </Page>
   ));
 
@@ -340,8 +358,8 @@ export function ReportView({ id }: { id: string }) {
     <Page n={n} total={t} s={s} {...key("decide")}>
       <div className="rp-cols two">
         <div>
-          <div className="rp-card bet"><div className="rp-label">Top bet</div><b>{verdict.bet}</b><div>{s.topBet && opts.find((o) => o.id === s.topBet)?.text}</div></div>
-          <div className="rp-card backup"><div className="rp-label">Backup</div><b>{verdict.backup}</b><div>{s.backup && opts.find((o) => o.id === s.backup)?.text}</div></div>
+          <div className="rp-card bet"><div className="rp-label">Top bet</div><b>{verdict.bet}</b><div>{restOf(s.topBet)}</div></div>
+          <div className="rp-card backup"><div className="rp-label">Backup</div><b>{verdict.backup}</b><div>{restOf(s.backup)}</div></div>
           <h2>Weak spot</h2>
           <p>{verdict.weak}</p>
           {misses.length > 0 && <p className="muted small">Misses the top right on: {misses.join(", ")}.</p>}
@@ -357,7 +375,7 @@ export function ReportView({ id }: { id: string }) {
 
   // 10. Founding Hypothesis
   add("hypothesis", (n, t) => (
-    <Page n={n} total={t} s={s} {...key("hypothesis")} className="rp-hypo">
+    <Page n={n} total={t} s={s} {...key("hypothesis")} label="Where it stands" className="rp-hypo">
       {hy.proposed ? (
         <>
           <blockquote>{hy.proposed}</blockquote>
@@ -383,11 +401,11 @@ export function ReportView({ id }: { id: string }) {
   // 11. First test
   if (tp)
     add("test", (n, t) => (
-      <Page n={n} total={t} s={s} {...key("test")} className="rp-test">
+      <Page n={n} total={t} s={s} {...key("test")} label="The pass bar" className="rp-test">
         <div className="rp-assume"><div className="rp-label">Riskiest assumption</div>{tp.assumption}</div>
         <div className="rp-cols three">
           <div>
-            <h2>What we build</h2><Bullets text={tp.experiment} />
+            <h2>What we show</h2><Bullets text={tp.experiment} />
             <h2>Compared against</h2><Bullets text={tp.versus} />
           </div>
           <div>
@@ -398,7 +416,10 @@ export function ReportView({ id }: { id: string }) {
           </div>
         </div>
         <div className="rp-cols two tight">
-          <div><h2>Pass bar</h2><Bullets text={tp.signal} /></div>
+          <div>
+            <h2>Pass bar</h2><Bullets text={tp.signal} />
+            {tp.next && <><h2>After round 1</h2><Bullets text={tp.next} /></>}
+          </div>
           <div>
             <h2>Schedule</h2>
             <ul className="rp-sched">{steps.map((st, i) => <li key={i}><b>{st.date}</b> {st.what} <span className="muted">({ownerFor(s, i, st.owner)})</span></li>)}</ul>
@@ -411,7 +432,7 @@ export function ReportView({ id }: { id: string }) {
   const rounds = s.tests ?? [];
   if (rounds.length)
     add("rounds", (n, t) => (
-      <Page n={n} total={t} s={s} {...key("rounds")} className="rp-rounds">
+      <Page n={n} total={t} s={s} {...key("rounds")} label="Where it stands" className="rp-rounds">
         <div className="rp-cols two">
           <div>
             <h2>Scorecard over time</h2>
@@ -437,21 +458,41 @@ export function ReportView({ id }: { id: string }) {
     ));
 
   // Last: what the Decider still has to confirm, when answers were drafted for them.
+  // Every drafted call gets its own line, so ticking this page clears exactly what page 1 counts.
+  const calls = draftedCalls(s);
   const confirm = s.toConfirm?.filter((x) => x.trim()) ?? [];
   // Testing a drafted top bet with customers needs the Decider's go-ahead first.
   const needsGoAhead = !!tp && isDrafted(s, "bet") && !s.testGoAhead;
-  if (confirm.length || hy.proposed || needsGoAhead)
-    add("confirm", (n, t) => (
-      <Page n={n} total={t} s={s} className="rp-confirm"
-        intro={{ title: `What ${decider} needs to confirm`, what: `These answers were drafted for ${decider}. Nothing here counts as decided until ${decider} confirms it.` }}>
-        <ol className="rp-confirm-list">
-          {confirm.map((c, i) => <li key={i}>{c}</li>)}
-          {hy.proposed && <li>The short wording of the customer and problem in the hypothesis, which shortens {decider}’s own words.</li>}
-          {needsGoAhead && <li>Go-ahead to test the top bet with customers. Round 1 doesn’t start until {decider} says go.</li>}
-        </ol>
-        <p className="rp-note">To reply: tick on the PDF and send a photo{s.setup.replyChannel ? `, reply in ${s.setup.replyChannel}` : ""}, or book a 45-minute call.</p>
-      </Page>
-    ));
+  // Drafted charts were placed for the Decider, and the bet rests on them.
+  const placedFor = isDrafted(s, "bet") && lenses.length > 0;
+  if (calls.length || confirm.length || hy.proposed || needsGoAhead)
+    add("confirm", (n, t) => {
+      const pageOf = (pid: string) => pages.findIndex((p) => p.id === pid) + 1;
+      const first = pageOf(`lens-${lenses[0]?.id}`), last = pageOf("wins");
+      return (
+        <Page n={n} total={t} s={s} className="rp-confirm"
+          intro={{ title: `What ${decider} needs to confirm`, what: `These answers were drafted for ${decider}. Nothing here counts as decided until ${decider} confirms it.` }}>
+          <div className="rp-cols two">
+            <div>
+              <h2>The {calls.length} drafted {calls.length === 1 ? "call" : "calls"}</h2>
+              <ol className="rp-confirm-list">
+                {calls.map((c) => <li key={c.key}><b>{c.title}.</b> {c.answer}.</li>)}
+              </ol>
+            </div>
+            <div>
+              <h2>Also needs your OK</h2>
+              <ol className="rp-confirm-list" start={calls.length + 1}>
+                {confirm.map((c, i) => <li key={i}>{c}</li>)}
+                {hy.proposed && <li>The short wording of the customer and problem in the hypothesis, which shortens {decider}’s own words.</li>}
+                {placedFor && <li>Where the approaches sit on the {lenses.length} charts{first > 0 && last > 0 ? ` (pages ${first} to ${last})` : ""}. They were placed for you: move any dot you disagree with.</li>}
+                {needsGoAhead && <li>Go-ahead to test the top bet with customers. Round 1 doesn’t start until {decider} says go.</li>}
+              </ol>
+            </div>
+          </div>
+          <p className="rp-note">{s.setup.replyBy ? `Please reply by ${s.setup.replyBy}. ` : ""}To reply: tick on the PDF and send a photo{s.setup.replyChannel ? `, reply in ${s.setup.replyChannel}` : ""}, or book a 45-minute call.</p>
+        </Page>
+      );
+    });
 
   return (
     <div className="report">
