@@ -1,6 +1,6 @@
 // Method constants: scales, lenses, tags, scorecard. Short method labels only.
 
-import type { AdvantageTag, CompetitorTag, Lens, PrincipleTag, Scale } from "./types";
+import type { AdvantageTag, CompetitorTag, Lens, OptionTag, PrincipleTag, Scale } from "./types";
 
 export const CLASSIC_SCALES: Array<Pick<Scale, "id" | "left" | "right">> = [
   { id: "fast", left: "Slow", right: "Fast" },
@@ -29,6 +29,18 @@ export const PRINCIPLE_TAGS: Array<{ tag: PrincipleTag; label: string; hint: str
   { tag: "differentiate", label: "Differentiate", hint: "Makes a differentiator real day to day" },
   { tag: "safeguard", label: "Safeguard", hint: "Stops success from causing harm" },
 ];
+
+export const OPTION_TAGS: Array<{ tag: OptionTag; label: string; hint: string }> = [
+  { tag: "form", label: "Another form", hint: "A different shape for the solution: app, website, service, content, a mix" },
+  { tag: "customer", label: "Another customer", hint: "Start with a different group of people" },
+  { tag: "plan-b", label: "If plan A fails", hint: "What we'd do if the main plan didn't work" },
+  { tag: "new-competitor", label: "New rival's way", hint: "How a brand-new competitor would attack the problem" },
+  { tag: "known", label: "Known path", hint: "Already on the table, obvious or boring is fine" },
+  { tag: "feature", label: "Feature", hint: "A feature of today's product, not a path for the company" },
+];
+
+/** At least one of each before the options step is done. */
+export const REQUIRED_OPTION_TAGS: OptionTag[] = ["form", "customer", "plan-b"];
 
 export const DEFAULT_LENSES: Array<Omit<Lens, "positions">> = [
   {

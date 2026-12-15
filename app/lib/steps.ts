@@ -14,6 +14,7 @@ export type StepKind =
   | "chart"
   | "manifesto"
   | "summaries"
+  | "strengths"
   | "lenses"
   | "customLenses"
   | "decide"
@@ -142,11 +143,11 @@ export const STEPS: StepDef[] = [
     minutes: 15,
     output: "3 to 5 competitors + the gorilla",
     explain:
-      "Think about everything the customer could choose instead: direct rivals, homemade workarounds, and simply doing nothing. Then name the single biggest alternative, the one you most need to beat.",
+      "Think about everything the customer could choose instead: direct rivals, homemade workarounds, and simply doing nothing. Put at least one workaround and one 'do nothing' on the board, even if you don't keep them. Then name the single biggest alternative, the one you most need to beat.",
     prompts: [
       "What does the customer use today, even if it's clumsy?",
-      "Who would a new competitor copy if they started tomorrow?",
-      "What's the strongest alternative, the one everybody already knows?",
+      "What happens if they just carry on as they are?",
+      "When the problem shows up, which one do they open first? That's usually the one to beat.",
     ],
   },
   {
@@ -226,9 +227,9 @@ export const STEPS: StepDef[] = [
     kind: "board",
     board: "principles",
     minutes: 45,
-    output: "~3 principles",
+    output: "3 principles",
     explain:
-      "Turn the chart into working rules. Write practical advice that makes your two differentiators real in day-to-day choices, plus one safeguard that stops success from hurting customers or anyone else. Skip slogans, because they don't help anyone decide.",
+      "Turn the chart into three working rules: one for each differentiator, so it shows up in day-to-day choices, and one safeguard that stops success from hurting customers or anyone else. Skip slogans, because they don't help anyone decide. A fourth needs the Decider's OK.",
     prompts: [
       "What would you tell a new hire on day one so the product stays on the top-right?",
       "If this works wildly well, who could get hurt, and what rule prevents that?",
@@ -256,11 +257,12 @@ export const STEPS: StepDef[] = [
     minutes: 30,
     output: "3 to 7 approaches",
     explain:
-      "List different ways to bring the product to life. Start with what's already on your mind, then stretch: what if plan A can't be built? How would a fresh startup do it? What if the customer were someone else? Obvious options are welcome.",
+      "List different paths for the whole project, not features of one product. Mix the kinds: another form of the solution (an app, a website, a service, content, a mix), another customer to start with, what you'd do if plan A failed, and how a brand-new rival would go after the same problem. Paths you already know count too. Features only make sense here when the company and customer are settled and the Decider is picking the next product bet.",
     prompts: [
-      "What's plan A, and what would you do if it failed?",
+      "What form could this take besides the one you have in mind?",
+      "Which other customer could you start with?",
+      "If plan A failed tomorrow, what would you do instead?",
       "How would a new competitor attack the same problem?",
-      "Is there a different customer who'd want this more?",
     ],
   },
   {
@@ -272,11 +274,23 @@ export const STEPS: StepDef[] = [
     minutes: 30,
     output: "Summaries",
     explain:
-      "Write one small page per approach so everyone means the same thing by its name: a title, one sentence on why it's a good idea (mention the problem and your edge), and a rough sketch of how it might work.",
+      "Write one small page per approach so everyone means the same thing by its name: a title, one sentence on why it's a good idea (name the problem and one of your differentiators), and a three-panel sketch: where the customer is, what they see, what they do. Swap in your own doodle if you have one.",
     prompts: ["Could someone who missed the sprint explain this approach after reading it?"],
   },
   {
     n: 15,
+    key: "strengths",
+    title: "Strengths",
+    phase: "approach",
+    kind: "strengths",
+    minutes: 15,
+    output: "1 to 4 labels per approach",
+    explain:
+      "Before plotting anything, give each approach one to four short positive labels, like 'cheap to build' or 'reaches people where they already are'. Vote on them, keep the best. The lenses lean on these labels, so every dot on a chart has a reason behind it.",
+    prompts: ["What is this approach genuinely good at?", "Which label would a sceptic still accept?"],
+  },
+  {
+    n: 16,
     key: "lenses",
     title: "Magic Lenses",
     phase: "approach",
@@ -292,7 +306,7 @@ export const STEPS: StepDef[] = [
     ],
   },
   {
-    n: 16,
+    n: 17,
     key: "customLenses",
     title: "Custom lenses",
     phase: "approach",
@@ -300,14 +314,14 @@ export const STEPS: StepDef[] = [
     minutes: 40,
     output: "Custom charts",
     explain:
-      "List what has to be true for this to click, especially the scary risks. The Decider picks the two that matter most, and you build 2 to 4 charts of your own from them. Then drop the approaches onto yesterday's 2x2 as one more lens.",
+      "List what has to be true for this to click, especially the scary risks. The Decider picks the two that matter most, and you build one to three charts of your own from them. Then drop the approaches onto yesterday's 2x2 as one more lens.",
     prompts: [
       "What's the riskiest assumption in each approach?",
       "Which criterion would you bet the company on?",
     ],
   },
   {
-    n: 17,
+    n: 18,
     key: "decide",
     title: "Decide",
     phase: "approach",
@@ -319,7 +333,7 @@ export const STEPS: StepDef[] = [
     prompts: ["Which approach would you regret not trying first?"],
   },
   {
-    n: 18,
+    n: 19,
     key: "hypothesis",
     title: "Founding Hypothesis",
     phase: "approach",
@@ -331,7 +345,7 @@ export const STEPS: StepDef[] = [
     prompts: ["Which part of the sentence are you least sure about? Test that first."],
   },
   {
-    n: 19,
+    n: 20,
     key: "test",
     title: "First test",
     phase: "after",
@@ -344,7 +358,10 @@ export const STEPS: StepDef[] = [
   },
 ];
 
-export const LAST_CORE_STEP = 19;
+export const LAST_CORE_STEP = 20;
+
+/** Version of the numbering above. 2 inserted Strengths as step 15. */
+export const STEPS_VERSION = 2;
 
 export function getStep(n: number): StepDef {
   const s = STEPS.find((x) => x.n === n);

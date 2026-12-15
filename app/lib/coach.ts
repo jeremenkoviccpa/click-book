@@ -50,9 +50,16 @@ export interface CoachResponse {
 
 // ---------- pushback (always runs locally, instantly) ----------
 
+/** Words that describe a piece of an app's screen rather than a path for the company. */
+export const FEATURE_RE =
+  /\b(widget|push( notification)?s?|notifications?|feed|tab|button|card|filter|digest|toggle|badge|onboarding|home ?screen|search bar|dark mode|in[- ]app|inside the app|the app opens|swipe|ask box|leaderboard)\b/i;
+
+/** True when an option reads like a feature inside the current product. */
+export const looksLikeFeature = (text: string) => FEATURE_RE.test(text);
+
 type Rule = { re: RegExp; issue: string; suggestion: string };
 
-const RULES: Partial<Record<BoardKey | "scale", Rule[]>> = {
+export const RULES: Partial<Record<BoardKey | "scale", Rule[]>> = {
   customer: [
     {
       re: /^(the\s+)?(users?|everyone|everybody|people|anyone|customers?|consumers?|businesses|companies|the public|the market)\.?$/i,
@@ -100,9 +107,14 @@ const RULES: Partial<Record<BoardKey | "scale", Rule[]>> = {
   ],
   options: [
     {
-      re: /^(an?\s+)?(app|website|platform|ai|mvp|saas)\.?$/i,
-      issue: "That's a format, not an approach.",
-      suggestion: "Say what it does for the customer and how it reaches them.",
+      re: /^(an?\s+|the\s+)?(mobile\s+|web\s+)?(app|website|site|platform|ai|mvp|saas|service|tool)\.?$/i,
+      issue: "One word doesn't say enough to compare it with the other paths.",
+      suggestion: "Say what it is and how it reaches the customer.",
+    },
+    {
+      re: FEATURE_RE,
+      issue: "This looks like a feature of today's product.",
+      suggestion: "Is it a different path for the whole company? If not, fold it into one of the paths as a detail.",
     },
   ],
   scale: [
@@ -208,10 +220,13 @@ export function builtInRivals(board: BoardKey, notes: CoachNote[], digest: strin
       ];
     }
     case "options":
+      // One path of each kind, each a different way for the whole project to go.
       return [
-        { rival: RIVALS.skeptic, text: "Plan B: the smallest manual version (a concierge service run by hand for 20 customers)", why: "If plan A can't be built, this still tests the hypothesis." },
-        { rival: RIVALS.contrarian, text: `How a brand-new startup would attack ${problem}: one narrow feature, no app, distributed through a channel customers already use`, why: "Fresh competitors don't carry your assumptions." },
-        { rival: RIVALS.voice, text: "Same product, different customer: sell it to the businesses that serve your customers", why: "Sometimes the open question is who, not what." },
+        { rival: RIVALS.voice, tag: "form", text: `A different form: solve ${problem} without an app, through a website or a service people already use`, why: "The shape of the solution decides who can try it and how fast." },
+        { rival: RIVALS.contrarian, tag: "customer", text: `A different customer first: the businesses that serve ${customer}, who pay to reach them`, why: "Sometimes the open question is who, not what." },
+        { rival: RIVALS.skeptic, tag: "plan-b", text: "If plan A fails: run it by hand for 20 customers, or sell what you've built to someone who needs it", why: "A plan B keeps the project alive when the first bet stalls." },
+        { rival: "A new rival", tag: "new-competitor", text: `How a brand-new startup would attack ${problem}: one narrow promise, no install, spread through a channel customers already use`, why: "Fresh competitors don't carry your assumptions." },
+        { rival: "The obvious path", tag: "known", text: mine ? `Keep going with "${mine}", done properly` : `Keep going with ${project} as planned, done properly`, why: "The known path deserves a fair look next to the others." },
       ];
   }
 }

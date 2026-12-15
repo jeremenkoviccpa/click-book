@@ -1,6 +1,6 @@
 import { isLocked, lockedText } from "./locked";
 import { CLASSIC_SCALES, DEFAULT_LENSES } from "./method";
-import { STEPS } from "./steps";
+import { STEPS, STEPS_VERSION } from "./steps";
 import type { Board, BoardKey, Note, Sprint } from "./types";
 
 export const uid = (p = "id") => `${p}_${Math.random().toString(36).slice(2, 9)}${Date.now().toString(36).slice(-3)}`;
@@ -43,6 +43,30 @@ export function newSprint(name = "Untitled sprint"): Sprint {
     decisionNote: "",
     hypothesis: { overrides: {}, scorecard: {} },
     loops: "",
+    strengths: {},
+    decided: {},
+    stepsVersion: STEPS_VERSION,
+  };
+}
+
+/**
+ * Saves from before Strengths became step 15 number the later steps one lower. Shift their
+ * status, timers and current step up by one so they land on the same steps.
+ */
+export function migrateSteps(s: Sprint): Sprint {
+  if ((s.stepsVersion ?? 1) >= STEPS_VERSION) return s;
+  const shift = <T,>(rec: Record<number, T> | undefined, fill?: T): Record<number, T> => {
+    const out: Record<number, T> = {};
+    for (const [k, v] of Object.entries(rec ?? {})) out[Number(k) >= 15 ? Number(k) + 1 : Number(k)] = v;
+    if (fill !== undefined && out[15] === undefined) out[15] = fill;
+    return out;
+  };
+  return {
+    ...s,
+    status: shift(s.status, "todo" as const),
+    timers: shift(s.timers),
+    current: s.current >= 15 ? s.current + 1 : s.current,
+    stepsVersion: STEPS_VERSION,
   };
 }
 

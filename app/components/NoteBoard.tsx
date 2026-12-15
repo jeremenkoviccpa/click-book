@@ -3,7 +3,8 @@
 import { useState } from "react";
 import type { CoachResponse } from "@/lib/coach";
 import { localPushback } from "@/lib/coach";
-import { isLocked } from "@/lib/locked";
+import { decisionForBoard, isDecided } from "@/lib/decider";
+import { deciderName, isLocked } from "@/lib/locked";
 import { decisionsDigest, uid } from "@/lib/sprint";
 import { boardPhase, canDecide, canDrive, castVote, isTeam, myVotes, visibleNotes, votesUsed, writtenCounts } from "@/lib/team";
 import type { BoardKey, BoardPhase, NoteTag, Sprint } from "@/lib/types";
@@ -25,9 +26,13 @@ interface Props {
   gorilla?: boolean;
   placeholder?: string;
   votesPerPerson?: number;
+  /** Show every note in one grid with its tag on the note, instead of a column per tag. */
+  flat?: boolean;
+  /** Extra limit on picks, e.g. a 4th principle only with the Decider's OK. */
+  maxPicks?: number;
 }
 
-export function NoteBoard({ board, sprint, update, tags, pick, gorilla, placeholder, votesPerPerson = 3 }: Props) {
+export function NoteBoard({ board, sprint, update, tags, pick, gorilla, placeholder, votesPerPerson = 3, flat, maxPicks }: Props) {
   const b = sprint.boards[board];
   const { me } = useMe();
   const team = isTeam(sprint);
@@ -38,7 +43,9 @@ export function NoteBoard({ board, sprint, update, tags, pick, gorilla, placehol
   // Team mode: writing is open only before the reveal; picks only after the votes are shown.
   const canWrite = !team || phase === "write";
   const canVote = !team || phase === "vote";
-  const canPick = decider && (!team || phase === "decide");
+  // Once the real Decider has picked (live or in the review packet), the picks are locked.
+  const deciderLocked = isDecided(sprint, decisionForBoard(board));
+  const canPick = decider && (!team || phase === "decide") && !deciderLocked;
   const showTotals = !team || phase === "decide";
   const [text, setText] = useState("");
   const [tagState, setTag] = useState<NoteTag | undefined>(tags?.[0]?.tag);
@@ -108,7 +115,7 @@ export function NoteBoard({ board, sprint, update, tags, pick, gorilla, placehol
         bd.picked = bd.picked.filter((p) => bd.notes.find((x) => x.id === p)?.tag !== n.tag);
         bd.picked.push(id);
       } else {
-        if (bd.picked.length >= pick.max) return;
+        if (bd.picked.length >= Math.min(pick.max, maxPicks ?? pick.max)) return;
         bd.picked.push(id);
       }
     });
@@ -141,15 +148,21 @@ export function NoteBoard({ board, sprint, update, tags, pick, gorilla, placehol
   const mayEdit = (authorId?: string) => !team || (phase === "write" && authorId === me) || driver;
 
   type Group = { key: string; label?: string; hint?: string; notes: typeof b.notes };
-  const groups: Group[] = tags
+  const groups: Group[] = tags && !flat
     ? [
         ...tags.map((t): Group => ({ key: t.tag, label: t.label, hint: t.hint, notes: notes.filter((n) => n.tag === t.tag) })),
         { key: "untagged", label: "Untagged", hint: "", notes: notes.filter((n) => !n.tag) },
       ].filter((g) => g.key !== "untagged" || g.notes.length)
     : [{ key: "all", notes }];
 
-  const pickHint =
-    pick.mode === "one" ? "Decider: pick one." : pick.mode === "perTag" ? "Decider: pick one in each column." : `Decider: keep ${pick.min} to ${pick.max}.`;
+  const pickHint = deciderLocked
+    ? `Picked by ${deciderName(sprint)} · locked`
+    : pick.mode === "one" ? "Decider: pick one." : pick.mode === "perTag" ? "Decider: pick one in each column." : `Decider: keep ${pick.min} to ${Math.min(pick.max, maxPicks ?? pick.max)}.`;
+  const setNoteTag = (id: string, t: NoteTag) =>
+    update((d) => {
+      const n = d.boards[board].notes.find((x) => x.id === id);
+      if (n) n.tag = t;
+    });
 
   return (
     <div className="board">
@@ -182,6 +195,7 @@ export function NoteBoard({ board, sprint, update, tags, pick, gorilla, placehol
         )}
       </div>}
       {error && <div className="muted small">{error}</div>}
+      {deciderLocked && <div className="card locked small">Set by {deciderName(sprint)} (Decider) · locked. Notes can still be added for the record; the picks stay as the Decider made them.</div>}
       {b.rivalSource && <div className="muted small">Rival ideas from {b.rivalSource === "claude" ? "Claude" : "built-in prompts"}.</div>}
 
       {pushback.length > 0 && (
@@ -224,6 +238,14 @@ export function NoteBoard({ board, sprint, update, tags, pick, gorilla, placehol
                     <div className="sticky-text" onDoubleClick={() => mayEdit(n.authorId) && setEditing(n.id)}>{n.text}</div>
                   )}
                   {n.source !== "me" && <div className="rival">{n.rival}{n.why ? `: ${n.why}` : ""}</div>}
+                  {flat && tags && (
+                    mayEdit(n.authorId) ? (
+                      <select className="note-tag" value={n.tag ?? ""} onChange={(e) => setNoteTag(n.id, e.target.value as NoteTag)} aria-label="Kind of approach">
+                        <option value="" disabled>Kind?</option>
+                        {tags.map((t) => <option key={t.tag} value={t.tag} title={t.hint}>{t.label}</option>)}
+                      </select>
+                    ) : n.tag && <span className="note-tag">{tags.find((t) => t.tag === n.tag)?.label}</span>
+                  )}
                   {n.links && n.links.length > 0 && (
                     <div className="cites">
                       {n.links.slice(0, 4).map((l, i) => <a key={l.url} href={l.url} target="_blank" rel="noreferrer" title={l.title}>[{i + 1}]</a>)}

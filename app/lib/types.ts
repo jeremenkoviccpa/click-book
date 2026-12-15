@@ -29,7 +29,13 @@ export type BoardKey =
 export type AdvantageTag = "capability" | "insight" | "motivation";
 export type CompetitorTag = "direct" | "substitute" | "nothing";
 export type PrincipleTag = "differentiate" | "safeguard";
-export type NoteTag = AdvantageTag | CompetitorTag | PrincipleTag;
+/**
+ * Day 2 option types. Options are different paths for the whole project: another form of the
+ * solution, another customer to start with, what we'd do if plan A fails, how a new rival would
+ * attack, or a known path. "feature" marks an option that is really a feature of today's product.
+ */
+export type OptionTag = "form" | "customer" | "plan-b" | "new-competitor" | "known" | "feature";
+export type NoteTag = AdvantageTag | CompetitorTag | PrincipleTag | OptionTag;
 
 export interface Note {
   id: string;
@@ -182,11 +188,64 @@ export interface Lens {
   y: LensAxis;
   /** option note id -> position 0..100 on each axis */
   positions: Record<string, { x: number; y: number }>;
+  /** option note id -> the strength label or research the placement rests on. */
+  cites?: Record<string, string>;
 }
 
 export interface ApproachSummary {
   why: string;
   how: string;
+  /** Three storyboard panels: where the customer is, what they see, what they do. */
+  story?: [string, string, string];
+  /** An uploaded doodle (data URL) shown instead of the generated storyboard. */
+  doodle?: string;
+}
+
+/** A positive label on an approach ("cheap to build"), voted on before the lenses. */
+export interface Strength {
+  id: string;
+  text: string;
+  votes: number;
+  /** Kept by the Decider. When none are kept, the top-voted labels show. */
+  picked?: boolean;
+  source?: "me" | "rival" | "research";
+}
+
+/** Every point the Decider owns. The packet asks about each one. */
+export type DecisionKey =
+  | "customer"
+  | "problem"
+  | "advantages"
+  | "competitors"
+  | "differentiators"
+  | "principles"
+  | "options"
+  | "criteria"
+  | "bet";
+
+export interface DecisionMark {
+  by: string;
+  at: string;
+}
+
+/** What the Decider sends back from the review packet. Ids point at proposals; own = their own words. */
+export interface DeciderPick {
+  ids: string[];
+  own?: string[];
+  /** competitors: the one to beat (a note id, or "own:<n>" for their own entry). */
+  gorilla?: string;
+  /** bet: ids[0] is the top bet, backup the fallback. */
+  backup?: string;
+  note?: string;
+}
+
+export interface DeciderPicks {
+  kind: "click-decider-picks";
+  version: 1;
+  sprintId: string;
+  decider: string;
+  at: string;
+  picks: Partial<Record<DecisionKey, DeciderPick>>;
 }
 
 export type ScoreAnswer = "yes" | "maybe" | "not-yet";
@@ -258,6 +317,20 @@ export interface Sprint {
   scaleVotes: string[];
   /** Team mode: participant id -> that person's top 6 scale ids. */
   scaleVotesBy?: Record<string, string[]>;
+  /** Strength labels per approach id (step 15). */
+  strengths?: Record<string, Strength[]>;
+  /** Decision points the real Decider picked (from the review packet or live). Locked once set. */
+  decided?: Partial<Record<DecisionKey, DecisionMark>>;
+  /** A question for the Decider on a decision point, shown in the review packet. */
+  reviewQuestions?: Partial<Record<DecisionKey, string[]>>;
+  /** Picks the Decider has tapped in the review packet but not sent back yet. */
+  reviewDraft?: Partial<Record<DecisionKey, DeciderPick>>;
+  /** Next-step owners typed in the report, by step position. */
+  stepOwners?: Record<number, string>;
+  /** The Decider allowed a 4th principle. */
+  allowFourthPrinciple?: boolean;
+  /** Step numbering version: 2 added Strengths as step 15. */
+  stepsVersion?: number;
   /** [x scale id, y scale id] */
   axes: [string | null, string | null];
   summaries: Record<string, ApproachSummary>;

@@ -1,5 +1,6 @@
 "use client";
 
+import { stepGate } from "@/lib/gates";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { LAST_CORE_STEP, liveSteps, nextStep, PHASES, prevStep, STEPS, timeLabel, getStep, type Phase } from "@/lib/steps";
@@ -57,6 +58,7 @@ export function SprintApp({ id }: { id: string }) {
       }
     });
 
+  const gate = stepGate(sprint, step.n);
   const phases = Object.keys(PHASES) as Phase[];
   const done = STEPS.filter((s) => sprint.status[s.n] === "done").length;
 
@@ -96,6 +98,7 @@ export function SprintApp({ id }: { id: string }) {
             </div>
           )}
           <Link href={`/sprint/${sprint.id}/report`} className="btn primary">Sprint report</Link>
+          <Link href={`/sprint/${sprint.id}/review`} className="btn">Decider review</Link>
           <Link href={`/sprint/${sprint.id}/print`} className="btn">Print one-pager</Link>
           <div className="muted small">{ai ? (ai.ai ? `AI rivals: ${ai.model}` : "Built-in prompts (no API key)") : ""}</div>
         </div>
@@ -120,13 +123,19 @@ export function SprintApp({ id }: { id: string }) {
           <StepBody step={step} sprint={sprint} update={update} go={go} />
         </section>
 
+        {(gate.blocks.length > 0 || gate.warns.length > 0) && (
+          <div className="gate">
+            {gate.blocks.map((b) => <div key={b} className="flag">Before moving on: {b}</div>)}
+            {gate.warns.map((w) => <div key={w} className="flag warn">! {w}</div>)}
+          </div>
+        )}
         <footer className="step-foot">
           {drive ? (
             <>
               <button disabled={prevStep(step.n) === null} onClick={() => go(prevStep(step.n)!)}>← Back</button>
               <span className="spacer" />
               <button onClick={() => finish("skipped")}>Skip for now</button>
-              <button className="primary" onClick={() => finish("done")}>
+              <button className="primary" disabled={gate.blocks.length > 0} title={gate.blocks.join(" ")} onClick={() => finish("done")}>
                 {nextStep(step.n) === null ? "Mark done" : `Done, next: ${getStep(nextStep(step.n)!).title} →`}
               </button>
             </>

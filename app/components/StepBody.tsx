@@ -4,11 +4,16 @@ import Link from "next/link";
 import { useState } from "react";
 import { chartFlags, diffPoints, rankAxisPairs } from "@/lib/chart";
 import { builtInResponse, localPushback, type CoachResponse, type ScaleIdea } from "@/lib/coach";
-import { assembleHypothesis, SLOT_LABELS, SLOT_SOURCE_STEP } from "@/lib/hypothesis";
+import { assembleHypothesis, SENTENCE_MAX_WORDS, SLOT_LABELS, SLOT_MAX_WORDS, SLOT_SOURCE_STEP } from "@/lib/hypothesis";
 import { deciderName, isLocked, lockedText } from "@/lib/locked";
 import { builtInPlain, plainLines, plainProblems, sprintTerms, summaryDigest } from "@/lib/summary";
 import { builtInVerdict, VERDICT_MAX_WORDS, verdictDigest, verdictLines, verdictWordCount, type VerdictKey } from "@/lib/verdict";
-import { ADVANTAGE_TAGS, COMPETITOR_TAGS, OPTION_COLORS, optionLetter, PRINCIPLE_TAGS, SCORECARD } from "@/lib/method";
+import { ADVANTAGE_TAGS, COMPETITOR_TAGS, OPTION_COLORS, OPTION_TAGS, optionLetter, PRINCIPLE_TAGS, SCORECARD } from "@/lib/method";
+import { isDecided } from "@/lib/decider";
+import { optionSpread } from "@/lib/gates";
+import { MAX_STRENGTHS, strengthLabels, suggestPlacement, suggestStrengths, uncitedPlacements } from "@/lib/strengths";
+import { approachTitle, builtInStory, checkWhy, STORY_PANELS, storyFor } from "@/lib/story";
+import { Storyboard } from "./Storyboard";
 import { advantage, approaches, competitors, decisionsDigest, firstPick, gorilla, lensWins, noteText, pickedNotes, scaleById, uid } from "@/lib/sprint";
 import { liveSteps, suggestedMinutes, type StepDef } from "@/lib/steps";
 import { assignRole, canDecide, isTeam, MAX_TEAM, myScaleVotes, myScore, ROLE_LABEL, scaleVoteCounts, scorers, setScore, syncSetupNames, toggleScaleVote } from "@/lib/team";
@@ -41,6 +46,7 @@ export function StepBody({ step, ...p }: P & { step: StepDef }) {
     case "chart": return <DiffChart {...p} />;
     case "manifesto": return <Manifesto {...p} />;
     case "summaries": return <Summaries {...p} />;
+    case "strengths": return <Strengths {...p} />;
     case "lenses": return <Lenses {...p} />;
     case "customLenses": return <CustomLenses {...p} />;
     case "decide": return <Decide {...p} />;
@@ -77,7 +83,7 @@ function Setup({ sprint, update }: P) {
         <p className="muted small">If the Decider has already said who it's for or what the problem is, write it here in their words. Steps 2 and 3 then use it as is: no rival answers, no rewording, and everything after builds on it.</p>
         <label>Customer<textarea rows={2} value={s.locked?.customer ?? ""} onChange={(e) => set({ locked: { ...s.locked, customer: e.target.value } })} placeholder="Leave empty to decide it in step 2" /></label>
         <label>Problem<textarea rows={2} value={s.locked?.problem ?? ""} onChange={(e) => set({ locked: { ...s.locked, problem: e.target.value } })} placeholder="Leave empty to decide it in step 3" /></label>
-        <label>Picks made by someone else? (optional)<input value={s.standIn ?? ""} onChange={(e) => set({ standIn: e.target.value })} placeholder="e.g. picks made by Claude as a stand-in, for review" /></label>
+        <label>Picks made by someone else? (optional)<input value={s.standIn ?? ""} onChange={(e) => set({ standIn: e.target.value })} placeholder="e.g. proposals drafted by the facilitator, for the Decider to review" /></label>
       </fieldset>
       <fieldset>
         <legend>Mode</legend>
@@ -191,18 +197,45 @@ function Board({ step, sprint, update }: P & { step: StepDef }) {
         <>
           <NoteBoard board="competition" sprint={sprint} update={update} tags={COMPETITOR_TAGS} pick={{ mode: "many", min: 3, max: 5 }} gorilla placeholder="One alternative per note: product name, workaround or 'do nothing'" />
           {pickedNotes(sprint, "competition").length > 0 && !sprint.boards.competition.gorillaId && (
-            <div className="missing">Mark one picked competitor as the 800-pound gorilla (🦍): the biggest alternative you have to beat.</div>
+            <div className="missing">Which one do customers open first when the problem shows up? Mark it as the 800-pound gorilla (🦍): the one you most need to beat.</div>
           )}
           <CompetitionResearch sprint={sprint} update={update} />
         </>
       );
     case "principles":
-      return <NoteBoard board="principles" sprint={sprint} update={update} tags={PRINCIPLE_TAGS} pick={{ mode: "many", min: 2, max: 4 }} placeholder="Advice for a new hire: 'When X, we choose Y'" />;
+      return (
+        <>
+          <NoteBoard board="principles" sprint={sprint} update={update} tags={PRINCIPLE_TAGS} pick={{ mode: "many", min: 2, max: 4 }} maxPicks={sprint.allowFourthPrinciple ? 4 : 3} placeholder="Advice for a new hire: 'When X, we choose Y'" />
+          <label className="muted small check">
+            <input type="checkbox" checked={!!sprint.allowFourthPrinciple} onChange={(e) => update((d) => { d.allowFourthPrinciple = e.target.checked; })} />
+            The Decider allows a fourth principle
+          </label>
+        </>
+      );
     case "options":
-      return <NoteBoard board="options" sprint={sprint} update={update} pick={{ mode: "many", min: 3, max: 7 }} placeholder="One approach per note, a short name plus what it does" />;
+      return (
+        <>
+          <NoteBoard board="options" sprint={sprint} update={update} tags={OPTION_TAGS} flat pick={{ mode: "many", min: 3, max: 7 }} votesPerPerson={4} placeholder="One path per note: a short name, then what it is and how it reaches the customer" />
+          <OptionSpreadBar sprint={sprint} />
+        </>
+      );
     default:
       return null;
   }
+}
+
+/** The mix of approach kinds, so the board stays a set of different paths. */
+function OptionSpreadBar({ sprint }: { sprint: Sprint }) {
+  const sp = optionSpread(sprint);
+  if (!sp.total) return null;
+  return (
+    <div className="spread">
+      {OPTION_TAGS.map((t) => (
+        <span key={t.tag} className={`chip ${sp.missing.includes(t.tag) ? "need" : ""}`} title={t.hint}>{t.label}: {sp.counts[t.tag]}</span>
+      ))}
+      <span className="muted small">{pickedNotes(sprint, "options").length ? "Counting the kept approaches." : "Counting every note until the Decider keeps some."}</span>
+    </div>
+  );
 }
 
 function BasicsCard({ sprint, go }: P) {
@@ -452,19 +485,97 @@ function Summaries({ sprint, update, go }: P) {
       {opts.map((o, i) => {
         const s = sprint.summaries[o.id] ?? { why: "", how: "" };
         const set = (patch: Partial<typeof s>) => update((d) => { d.summaries[o.id] = { ...(d.summaries[o.id] ?? { why: "", how: "" }), ...patch }; });
-        const short = s.why && s.why.split(/\s+/).length < 8;
+        const check = s.why.trim() ? checkWhy(sprint, s.why) : null;
+        const draft = builtInStory(sprint, o.id);
+        const panels = storyFor(sprint, o.id);
+        const setPanel = (k: number, v: string) => {
+          const next = [...(s.story ?? ["", "", ""])] as [string, string, string];
+          next[k] = v;
+          set({ story: next });
+        };
+        const upload = (f: File | undefined) => {
+          if (!f) return;
+          const r = new FileReader();
+          r.onload = () => set({ doodle: String(r.result) });
+          r.readAsDataURL(f);
+        };
         return (
           <div key={o.id} className="card summary" style={{ borderTopColor: OPTION_COLORS[i % OPTION_COLORS.length] }}>
             <div className="opt-title"><span className="badge" style={{ background: OPTION_COLORS[i % OPTION_COLORS.length] }}>{optionLetter(i)}</span>
               <input value={o.text} onChange={(e) => update((d) => { const n = d.boards.options.notes.find((x) => x.id === o.id); if (n) n.text = e.target.value; })} aria-label="Approach title" />
             </div>
-            <label>Why it's a good idea (one sentence: the problem and your edge)
+            <label>Why it's a good idea (one sentence: the problem and one differentiator)
               <textarea rows={2} value={s.why} onChange={(e) => set({ why: e.target.value })} placeholder={problem ? `Solves "${problem}" because…` : "Solves the problem because…"} />
             </label>
-            {short && <div className="flag warn">! Too thin to pitch. Name the problem it solves and why you'd win.</div>}
-            <label>How it might work (rough sketch: steps, screens, channels)
-              <textarea rows={4} value={s.how} onChange={(e) => set({ how: e.target.value })} placeholder={"1. Customer sees…\n2. They tap…\n3. They get…"} />
-            </label>
+            {check && !check.ok && <div className="flag warn">! {check.issues.join(" ")}</div>}
+            <div className="story-edit">
+              {STORY_PANELS.map((label, k) => (
+                <label key={label}>{k + 1} · {label}
+                  <textarea rows={2} value={s.story?.[k] ?? ""} placeholder={draft[k]} onChange={(e) => setPanel(k, e.target.value)} />
+                </label>
+              ))}
+            </div>
+            <Storyboard panels={panels} doodle={s.doodle} height={300} />
+            <div className="row small">
+              <label className="btn">Upload a doodle instead<input type="file" accept="image/*" hidden onChange={(e) => upload(e.target.files?.[0])} /></label>
+              {s.doodle && <button className="link" onClick={() => set({ doodle: undefined })}>Use the drawn storyboard</button>}
+            </div>
+            <details>
+              <summary>More detail (optional): steps, screens, channels</summary>
+              <textarea rows={3} value={s.how} onChange={(e) => set({ how: e.target.value })} placeholder={"1. Customer sees…\n2. They tap…\n3. They get…"} />
+            </details>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+// ---------------- Strengths ----------------
+
+function Strengths({ sprint, update, go }: P) {
+  const { me } = useMe();
+  const decider = canDecide(sprint, me);
+  const opts = approaches(sprint);
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  if (!opts.length) return <Missing what="The list of approaches" step={13} go={go} />;
+  const add = (id: string, text: string) =>
+    update((d) => {
+      const list = (d.strengths ??= {})[id] ?? [];
+      if (!text.trim() || list.some((x) => x.text.toLowerCase() === text.trim().toLowerCase())) return;
+      d.strengths[id] = [...list, { id: uid("st"), text: text.trim(), votes: 0, source: "me" }];
+    });
+  const change = (id: string, sid: string, f: (x: NonNullable<Sprint["strengths"]>[string][number]) => void) =>
+    update((d) => { const x = d.strengths?.[id]?.find((z) => z.id === sid); if (x) f(x); });
+  return (
+    <div className="summaries">
+      <p className="muted small">Each approach gets 1 to {MAX_STRENGTHS} short positive labels. Vote on them; the Decider can keep the best ones. Kept labels (or the top-voted) show on every lens card.</p>
+      {opts.map((o, i) => {
+        const list = sprint.strengths?.[o.id] ?? [];
+        const shown = strengthLabels(sprint, o.id);
+        const kept = list.filter((x) => x.picked).length;
+        return (
+          <div key={o.id} className="card summary" style={{ borderTopColor: OPTION_COLORS[i % OPTION_COLORS.length] }}>
+            <div className="opt-title"><span className="badge" style={{ background: OPTION_COLORS[i % OPTION_COLORS.length] }}>{optionLetter(i)}</span><strong>{approachTitle(o.text)}</strong></div>
+            <div className="strengths">
+              {list.map((x) => (
+                <span key={x.id} className={`chip strength ${shown.includes(x.text) ? "on" : ""}`}>
+                  {x.text}
+                  <span className="dots">{"●".repeat(x.votes)}</span>
+                  <button className="mini" onClick={() => change(o.id, x.id, (z) => { z.votes++; })} title="Add a vote">+●</button>
+                  {x.votes > 0 && <button className="mini" onClick={() => change(o.id, x.id, (z) => { z.votes--; })} title="Remove a vote">−</button>}
+                  {decider && <button className={`mini pick ${x.picked ? "on" : ""}`} disabled={!x.picked && kept >= MAX_STRENGTHS} onClick={() => change(o.id, x.id, (z) => { z.picked = !z.picked; })}>{x.picked ? "✓ Kept" : "Keep"}</button>}
+                  <button className="mini" onClick={() => update((d) => { d.strengths![o.id] = d.strengths![o.id].filter((z) => z.id !== x.id); })} title="Delete">×</button>
+                </span>
+              ))}
+            </div>
+            <div className="composer">
+              <input value={drafts[o.id] ?? ""} placeholder="e.g. Easy to try" onChange={(e) => setDrafts({ ...drafts, [o.id]: e.target.value })}
+                onKeyDown={(e) => { if (e.key === "Enter") { add(o.id, drafts[o.id] ?? ""); setDrafts({ ...drafts, [o.id]: "" }); } }} aria-label={`Strength for ${o.text}`} />
+              <button onClick={() => { add(o.id, drafts[o.id] ?? ""); setDrafts({ ...drafts, [o.id]: "" }); }}>Add</button>
+              <button className="accent" onClick={() => { for (const s of suggestStrengths(o)) add(o.id, s.text); }}>Suggest</button>
+            </div>
+            {!shown.length && <div className="flag warn">! Give it at least one strength before the lenses.</div>}
           </div>
         );
       })}
@@ -486,6 +597,21 @@ function LensEditor({ sprint, update, lens, editable = true }: { sprint: Sprint;
   const setAxis = (axis: "x" | "y", end: "low" | "high", v: string) =>
     update((d) => { const l = d.lenses.find((z) => z.id === lens.id); if (l) l[axis][end] = v; });
   const pts = optionPoints(sprint, lens.positions);
+  const uncited = uncitedPlacements(sprint, lens);
+  const placeAll = () =>
+    update((d) => {
+      const l = d.lenses.find((z) => z.id === lens.id);
+      if (!l) return;
+      l.cites ??= {};
+      for (const o of approaches(d)) {
+        const p = suggestPlacement(d, l, o.id);
+        l.positions[o.id] = { x: p.x, y: p.y };
+        if (p.cite) l.cites[o.id] = p.cite;
+        else delete l.cites[o.id];
+      }
+    });
+  const setCite = (id: string, v: string) =>
+    update((d) => { const l = d.lenses.find((z) => z.id === lens.id); if (l) (l.cites ??= {})[id] = v; });
   return (
     <div className="lens card">
       <div className="lens-head">
@@ -496,6 +622,19 @@ function LensEditor({ sprint, update, lens, editable = true }: { sprint: Sprint;
         {!lens.builtin && <button className="mini" onClick={() => update((d) => { d.lenses = d.lenses.filter((z) => z.id !== lens.id); })}>×</button>}
       </div>
       <Quad xLow={lens.x.low} xHigh={lens.x.high} yLow={lens.y.low} yHigh={lens.y.high} points={pts} onMove={move} size={340} />
+      <div className="row small">
+        <button className="mini" onClick={placeAll} title="Move each dot by the strength labels and research behind it">Place from strengths</button>
+        {uncited.length > 0 && <span className="flag warn">! {uncited.map((o) => optionLetter(approaches(sprint).findIndex((z) => z.id === o.id))).join(", ")}: say which strength or research backs the placement.</span>}
+      </div>
+      <details>
+        <summary>Why each dot sits where it does</summary>
+        {pts.map((p) => (
+          <label key={p.id} className="fine cite">
+            <span className="badge" style={{ background: p.color }}>{p.mark}</span>
+            <input value={lens.cites?.[p.id] ?? ""} placeholder={strengthLabels(sprint, p.id).map((l) => `Strength: ${l}`).join(" · ") || "Strength or research"} onChange={(e) => setCite(p.id, e.target.value)} aria-label={`Why ${p.label} sits here`} />
+          </label>
+        ))}
+      </details>
       <details>
         <summary>Edit labels / fine-tune with sliders</summary>
         <div className="axis-edit">
@@ -520,7 +659,9 @@ function OptionLegend({ sprint }: { sprint: Sprint }) {
   return (
     <div className="legend">
       {approaches(sprint).map((o, i) => (
-        <span key={o.id} className="chip"><span className="badge" style={{ background: OPTION_COLORS[i % OPTION_COLORS.length] }}>{optionLetter(i)}</span>{o.text}</span>
+        <span key={o.id} className="chip"><span className="badge" style={{ background: OPTION_COLORS[i % OPTION_COLORS.length] }}>{optionLetter(i)}</span>{o.text}
+          {strengthLabels(sprint, o.id).map((l) => <span key={l} className="tag strength">{l}</span>)}
+        </span>
       ))}
     </div>
   );
@@ -546,6 +687,8 @@ function CustomLenses({ sprint, update, go }: P) {
   const [c, setC] = useState("");
   if (!approaches(sprint).length) return <Missing what="The list of approaches" step={13} go={go} />;
   const picked = sprint.pickedCriteria;
+  const criteriaLocked = isDecided(sprint, "criteria");
+  const customCount = sprint.lenses.filter((l) => !l.builtin).length;
   const addLens = () =>
     update((d) => {
       const [a, b] = d.pickedCriteria;
@@ -569,14 +712,14 @@ function CustomLenses({ sprint, update, go }: P) {
       </div>
       <div className="scale-chips">
         {sprint.criteria.map((cr) => (
-          <button key={cr} disabled={!decider} className={`chip-btn ${picked.includes(cr) ? "on" : ""}`} onClick={() => update((d) => {
+          <button key={cr} disabled={!decider || criteriaLocked} className={`chip-btn ${picked.includes(cr) ? "on" : ""}`} onClick={() => update((d) => {
             if (d.pickedCriteria.includes(cr)) d.pickedCriteria = d.pickedCriteria.filter((z) => z !== cr);
             else if (d.pickedCriteria.length < 2) d.pickedCriteria.push(cr);
           })}>{picked.includes(cr) ? "✓ " : ""}{cr}</button>
         ))}
       </div>
-      <p className="muted small">Decider: pick the two criteria that matter most ({picked.length}/2), then build 2 to 4 charts from them.</p>
-      <button className="primary" onClick={addLens}>+ Add custom lens{picked.length === 2 ? " from picked criteria" : ""}</button>
+      <p className="muted small">{criteriaLocked ? `Picked by ${deciderName(sprint)} · locked.` : `Decider: pick the two criteria that matter most (${picked.length}/2),`} then build one to three charts from them. The Day 1 chart below counts as one more lens.</p>
+      <button className="primary" onClick={addLens} disabled={customCount >= 3}>+ Add custom lens{picked.length === 2 ? " from picked criteria" : ""}{customCount >= 3 ? " (3 is the most)" : ""}</button>
       <OptionLegend sprint={sprint} />
       <div className="lens-grid">
         {sprint.lenses.filter((l) => !l.builtin).map((l) => <LensEditor key={l.id} sprint={sprint} update={update} lens={l} />)}
@@ -605,7 +748,8 @@ function CustomLenses({ sprint, update, go }: P) {
 
 function Decide({ sprint, update, go }: P) {
   const { me } = useMe();
-  const decider = canDecide(sprint, me);
+  const betLocked = isDecided(sprint, "bet");
+  const decider = canDecide(sprint, me) && !betLocked;
   const opts = approaches(sprint);
   if (!opts.length) return <Missing what="The list of approaches" step={13} go={go} />;
   const wins = lensWins(sprint);
@@ -636,7 +780,7 @@ function Decide({ sprint, update, go }: P) {
           })}
         </tbody>
       </table>
-      {!decider && <p className="muted small">The Decider picks the top bet and the backup.</p>}
+      {betLocked ? <div className="card locked small">Set by {deciderName(sprint)} (Decider) · locked.</div> : !decider && <p className="muted small">The Decider picks the top bet and the backup.</p>}
       <div className="axis-pick">
         <label>Top bet
           <select disabled={!decider} value={sprint.topBet ?? ""} onChange={(e) => update((d) => { d.topBet = e.target.value || null; if (d.backup === d.topBet) d.backup = null; })}>
@@ -667,6 +811,16 @@ function Hypothesis({ sprint, update, go }: P) {
   return (
     <div className="hypo">
       <blockquote className="hypothesis">{h.sentence}</blockquote>
+      <div className="muted small">{h.words} words{h.words > SENTENCE_MAX_WORDS ? ` · over ${SENTENCE_MAX_WORDS}: shorten a slot below` : ""}</div>
+      {h.warnings.map((w) => (
+        <div key={w.slot} className="flag warn">! The {SLOT_LABELS[w.slot]} is {w.words} words. Aim for {SLOT_MAX_WORDS} or fewer{(w.slot === "customer" || w.slot === "problem") && isLocked(sprint, w.slot) ? `; it's ${deciderName(sprint)}'s wording, so ask them for a shorter one` : ": type a shorter version below"}.</div>
+      ))}
+      {h.long !== h.sentence && (
+        <details>
+          <summary>Long version (kept as detail)</summary>
+          <p className="muted">{h.long}</p>
+        </details>
+      )}
       {h.missing.length > 0 && (
         <div className="missing">
           Still open: {h.missing.map((m) => (
@@ -706,6 +860,7 @@ function Hypothesis({ sprint, update, go }: P) {
       </div>
       <div className="row">
         <button onClick={() => navigator.clipboard?.writeText(h.sentence)}>Copy sentence</button>
+        <Link className="btn" href={`/sprint/${sprint.id}/review`}>Decider review packet</Link>
         <Link className="btn primary" href={`/sprint/${sprint.id}/report`}>Sprint report (PDF)</Link>
         <Link className="btn" href={`/sprint/${sprint.id}/print`}>One-pager</Link>
       </div>

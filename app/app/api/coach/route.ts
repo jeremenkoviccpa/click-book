@@ -11,7 +11,7 @@ export const maxDuration = 60;
 
 const MODEL = process.env.CLAUDE_MODEL || "claude-haiku-5-5";
 
-const SYSTEM = `You facilitate a Foundation Sprint: a short, structured workshop where a small team (or one founder) decides the customer, problem, advantages, competition, differentiation, principles and approach for a new product, ending in a one-sentence Founding Hypothesis.
+const SYSTEM = `You facilitate a Foundation Sprint: a short, structured workshop where a small team (or one founder) decides the customer, problem, advantages, competition, differentiation, principles and approach for a project or company, ending in a one-sentence Founding Hypothesis.
 
 How you work:
 - In solo mode you play a "team of rivals": several distinct voices who each propose a genuinely different answer, so one person still sees contrasting views. The user is the Decider; you never decide for them.
@@ -19,6 +19,8 @@ How you work:
 - Prefer plain, concrete language a customer would use. Keep every proposed answer to one short sentence.
 - Build on the decisions already made (given as context). Don't contradict them unless you're explicitly offering a contrarian view.
 - Write in your own words. Don't quote books.
+- Day 2 options are different paths for the whole project: another form of the solution, another customer to start with, what to do if plan A fails, how a new competitor would attack, or a known path. They are not features of one product. Only treat features as options when the setup says the company and customer are settled and the Decider is choosing the next product bet.
+- When you place an approach on a lens chart, cite the strength label or the research finding the placement rests on. No citation, no placement.
 - A customer or problem marked "set by the Decider" is fixed input. Use it exactly as written everywhere (rivals, test plans, recruiting, summaries). Never narrow it to a slice or segment, never swap in a different customer or problem, and never argue with it.`;
 
 const RivalSchema = z.object({
@@ -28,10 +30,10 @@ const RivalSchema = z.object({
         rival: z.string().describe("Short name of the rival voice, e.g. 'The Skeptic'"),
         text: z.string().describe("The proposed answer, one short sentence"),
         why: z.string().describe("One sentence: why this rival thinks it's right"),
-        tag: z.enum(["capability", "insight", "motivation", "direct", "substitute", "nothing", "differentiate", "safeguard", "none"]),
+        tag: z.enum(["capability", "insight", "motivation", "direct", "substitute", "nothing", "differentiate", "safeguard", "form", "customer", "plan-b", "new-competitor", "known", "none"]),
       }),
     )
-    .describe("2 or 3 rival answers that differ from each other and from the user's notes"),
+    .describe("2 or 3 rival answers (5 for options, one per type) that differ from each other and from the user's notes"),
   pushback: z
     .array(
       z.object({
@@ -86,6 +88,8 @@ const TAG_HINT: Record<string, string> = {
   advantages: "Give exactly one rival answer per tag: capability, insight, motivation.",
   competition: "Tag each as direct, substitute or nothing (doing nothing). Include at least one non-obvious alternative.",
   principles: "Two tagged 'differentiate' (each turns a chosen differentiator into everyday guidance) and one tagged 'safeguard'.",
+  options:
+    "Give exactly five rival answers, one per tag: form (a different shape for the solution), customer (a different customer to start with), plan-b (what to do if plan A fails), new-competitor (how a brand-new rival would attack the same problem), known (the path already on the table). Each is a path for the whole company, never a feature of today's product.",
 };
 
 export async function POST(req: Request) {

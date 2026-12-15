@@ -31,11 +31,13 @@ describe("hypothesis assembly", () => {
   it("fills every slot from earlier decisions", () => {
     const h = assembleHypothesis(filledSprint());
     expect(h.missing).toEqual([]);
-    expect(h.sentence).toBe(
+    expect(h.long).toBe(
       "If we help young locals in big cities who pick spots from TikTok solve finding a trending place nearby takes 30 minutes of app-hopping " +
         "with live map of trending spots, they will choose it over TikTok search, Google Maps and Saved lists in a group chat " +
         "because our solution is fast and smart.",
     );
+    // The short sentence keeps the first two competitors; the full list stays in the long version.
+    expect(h.slots.competitors).toBe("TikTok search, Google Maps and others");
   });
 
   it("puts the gorilla first among competitors", () => {

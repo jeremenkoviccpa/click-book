@@ -1,7 +1,7 @@
 // localStorage persistence. Swap this module for Supabase later; the rest of the app
 // only calls these five functions.
 
-import { newSprint } from "./sprint";
+import { migrateSteps, newSprint } from "./sprint";
 import type { Sprint } from "./types";
 
 export const STORAGE_KEY = "click-sprints-v1";
@@ -28,7 +28,7 @@ export function loadSprint(id: string): Sprint | null {
   const s = readAll()[id];
   if (!s) return null;
   // Fill fields added in later versions so old saves keep working.
-  return { ...newSprint(s.name), ...s, id: s.id };
+  return migrateSteps({ ...newSprint(s.name), stepsVersion: 1, ...s, id: s.id });
 }
 
 export function saveSprint(s: Sprint) {
@@ -44,8 +44,9 @@ export function deleteSprint(id: string) {
 }
 
 export function importSprint(json: string): Sprint {
-  const s = JSON.parse(json) as Sprint;
-  if (!s.id || !s.boards) throw new Error("Not a sprint file");
+  const raw = JSON.parse(json) as Sprint;
+  if (!raw.id || !raw.boards) throw new Error("Not a sprint file");
+  const s = migrateSteps({ stepsVersion: 1, ...raw });
   saveSprint(s);
   return s;
 }

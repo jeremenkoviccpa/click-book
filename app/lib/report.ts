@@ -11,7 +11,8 @@ import { plainLines, sprintTerms } from "./summary";
 import { riskiestAssumption, weakestParts } from "./testplan";
 import { missedLenses, toBullets } from "./verdict";
 import { chartFlags, diffPoints } from "./chart";
-import type { Lens, Note, Scale, Sprint } from "./types";
+import { DECISIONS, isDecided, statusLine } from "./decider";
+import type { DecisionKey, Lens, Note, Scale, Sprint } from "./types";
 
 const clean = (t: string) => t.replace(/\s+/g, " ").trim();
 const cap = (t: string) => (t ? t[0].toUpperCase() + t.slice(1) : t);
@@ -470,3 +471,45 @@ export function numberedSteps(text: string): string[] {
 
 /** Where the top bet falls short, by lens name. */
 export const betMisses = (s: Sprint) => missedLenses(s);
+
+/** The Decider's decision points behind each report page. */
+export const PAGE_DECISIONS: Partial<Record<ReportPageKey, DecisionKey[]>> = {
+  basics: ["customer", "problem", "advantages", "competitors"],
+  classic: ["differentiators"],
+  custom: ["differentiators"],
+  chart: ["differentiators"],
+  principles: ["principles"],
+  approaches: ["options"],
+  lenses: ["criteria"],
+  wins: ["options"],
+  decide: ["bet"],
+  hypothesis: ["customer", "problem", "options", "bet", "differentiators"],
+  test: ["bet"],
+};
+
+/** "Decided by Nick" only where the real Decider made every call behind the page. */
+export function pageStatus(s: Sprint, key: ReportPageKey) {
+  const keys = PAGE_DECISIONS[key];
+  return keys ? statusLine(s, keys) : undefined;
+}
+
+/** Page 1's line: who decided, or how much is still waiting for them. */
+export function overallStatus(s: Sprint): string {
+  const name = deciderName(s);
+  const all = DECISIONS.map((d) => d.key);
+  const done = all.filter((k) => isDecided(s, k)).length;
+  if (done === all.length) return `Decided by ${name}`;
+  if (done === 0) return `Proposed, waiting for ${name}`;
+  return `${done} of ${all.length} calls decided by ${name}; the rest proposed, waiting for ${name}`;
+}
+
+/** Owner for a next step: what was typed in the report, else the role-based default. */
+export function ownerFor(s: Sprint, index: number, fallback: string): string {
+  return s.stepOwners?.[index]?.trim() || fallback;
+}
+
+/** Workarounds and "do nothing" on the competition board, kept or not, for the Basics page. */
+export function alsoConsidered(s: Sprint): Note[] {
+  const kept = new Set(s.boards.competition.picked);
+  return s.boards.competition.notes.filter((n) => !kept.has(n.id) && (n.tag === "nothing" || n.tag === "substitute"));
+}

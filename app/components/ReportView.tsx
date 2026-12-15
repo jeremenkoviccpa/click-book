@@ -4,9 +4,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, type ReactNode } from "react";
 import { deciderName, firstSentence, isLocked } from "@/lib/locked";
-import { OPTION_COLORS, SCORECARD } from "@/lib/method";
+import { OPTION_COLORS, OPTION_TAGS, optionLetter, SCORECARD } from "@/lib/method";
+import { strengthLabels } from "@/lib/strengths";
+import { storyFor } from "@/lib/story";
+import { Storyboard } from "./Storyboard";
 import {
-  approachName, approachRest, basics, betMisses, decidedLine, hypothesisSentence, lead, lensCharts, lensDecided, lensWhat, nextSteps, numberedSteps, plainReasons,
+  alsoConsidered, approachName, approachRest, basics, overallStatus, ownerFor, pageStatus, betMisses, decidedLine, hypothesisSentence, lead, lensCharts, lensDecided, lensWhat, nextSteps, numberedSteps, plainReasons,
   PAGE_INTROS, pageOneProblems, plainVerdict, scalePicks, winBars, type ReportPageKey,
 } from "@/lib/report";
 import { approaches, competitors, pickedNotes } from "@/lib/sprint";
@@ -20,14 +23,14 @@ import { useSprint } from "./useSprint";
 const US = "#e4572e";
 const RIVALS = ["#1d1b18", "#2e86ab", "#4c9f38", "#a23b72", "#f18f01", "#6a4c93", "#3d5a80", "#8d99ae"];
 
-function Page({ n, total, s, intro, decided, children, className = "" }: {
-  n: number; total: number; s: Sprint; intro?: { title: string; what: string }; decided?: string; children: ReactNode; className?: string;
+function Page({ n, total, s, intro, decided, status, children, className = "" }: {
+  n: number; total: number; s: Sprint; intro?: { title: string; what: string }; decided?: string; status?: { decided: boolean; text: string }; children: ReactNode; className?: string;
 }) {
   return (
     <section className={`rp-page ${className}`}>
       {intro && (
         <header className="rp-head">
-          <div className="rp-eyebrow">{s.setup.project} · Sprint report</div>
+          <div className="rp-eyebrow">{s.setup.project} · Sprint report{status && <span className={`rp-status ${status.decided ? "done" : "wait"}`}>{status.text}</span>}</div>
           <h1>{intro.title}</h1>
           <dl className="rp-lines">
             <dt>What it is</dt><dd>{intro.what}</dd>
@@ -65,7 +68,7 @@ function entities(s: Sprint): { ents: StripEntity[]; legend: ReactNode } {
 
 /** One page per exercise, in sprint order, A4 landscape. Page 1 is plain words for anyone. */
 export function ReportView({ id }: { id: string }) {
-  const { sprint: s, missing } = useSprint(id);
+  const { sprint: s, missing, update } = useSprint(id);
   const file = useRef<HTMLInputElement>(null);
   const router = useRouter();
 
@@ -110,7 +113,7 @@ export function ReportView({ id }: { id: string }) {
   const date = new Date(s.updatedAt).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" });
   const decider = deciderName(s);
 
-  const key = (k: ReportPageKey) => ({ intro: PAGE_INTROS[k], decided: decidedLine(s, k) });
+  const key = (k: ReportPageKey) => ({ intro: PAGE_INTROS[k], decided: decidedLine(s, k), status: pageStatus(s, k) });
   const pages: Array<{ id: string; render: (n: number, total: number) => ReactNode }> = [];
   const add = (pid: string, render: (n: number, total: number) => ReactNode) => pages.push({ id: pid, render });
 
@@ -118,7 +121,7 @@ export function ReportView({ id }: { id: string }) {
   add("summary", (n, t) => (
     <Page n={n} total={t} s={s} className="rp-summary">
       <header className="rp-head">
-        <div className="rp-eyebrow">{date} · Decided by {decider}{s.setup.standIn ? ` (${s.setup.standIn})` : ""}</div>
+        <div className="rp-eyebrow">{date} · {overallStatus(s)}</div>
         <h1>{s.setup.project}: where we landed</h1>
       </header>
       <dl className="rp-verdict">
@@ -133,7 +136,10 @@ export function ReportView({ id }: { id: string }) {
               <tr key={i}>
                 <td className="num">{i + 1}</td>
                 <td><b>{st.what}</b>{st.detail && <div className="muted">{st.detail}</div>}</td>
-                <td className="owner">{st.owner}</td>
+                <td className="owner">
+                  <input className="rp-owner" value={ownerFor(s, i, st.owner)} aria-label={`Owner of step ${i + 1}`}
+                    onChange={(e) => update((d) => { d.stepOwners = { ...(d.stepOwners ?? {}), [i]: e.target.value }; })} />
+                </td>
                 <td className="when">{st.date}</td>
               </tr>
             ))}
@@ -168,6 +174,7 @@ export function ReportView({ id }: { id: string }) {
             <dt>The one to beat</dt><dd><b>{b.gorilla?.text ?? "Not picked"}</b></dd>
             <dt>Alternatives</dt>
             <dd><ul>{b.alternatives.map((c) => <li key={c.id}>{c.text}</li>)}</ul></dd>
+            {alsoConsidered(s).length > 0 && <><dt>Also considered</dt><dd>{alsoConsidered(s).map((c) => c.text).join(" · ")}</dd></>}
           </dl>
         </div>
       </div>
@@ -258,14 +265,40 @@ export function ReportView({ id }: { id: string }) {
     </Page>
   ));
 
+  // 7b. One page per approach: title, why, storyboard, strengths
+  opts.forEach((o, i) => {
+    const sm = s.summaries[o.id];
+    const labels = strengthLabels(s, o.id);
+    add(`approach-${optionLetter(i)}`, (n, t) => (
+      <Page n={n} total={t} s={s} className="rp-onepager"
+        intro={{ title: `Approach ${optionLetter(i)}: ${approachName(o.text)}`, what: approachRest(o.text).charAt(0).toUpperCase() + approachRest(o.text).slice(1) }}
+        decided={sm?.why ? firstSentence(sm.why) : undefined} status={pageStatus(s, "approaches")}>
+        <Storyboard panels={storyFor(s, o.id)} doodle={sm?.doodle} height={330} />
+        <div className="rp-strengths">
+          <span className="rp-label">Strengths</span>
+          {labels.length ? labels.map((l) => <span key={l} className="rp-tag strength">{l}</span>) : <span className="muted">None yet</span>}
+          {o.tag && <span className="rp-tag kind">{OPTION_TAGS.find((x) => x.tag === o.tag)?.label}</span>}
+        </div>
+      </Page>
+    ));
+  });
+
   // 8. Magic Lenses, one chart per page, then the wins
+  const strengthLine = opts.some((o) => strengthLabels(s, o.id).length > 0);
   lenses.forEach((l, i) => {
     add(`lens-${l.id}`, (n, t) => (
       <Page n={n} total={t} s={s} className="rp-chartpage"
         intro={{ title: `${PAGE_INTROS.lenses.title} ${i + 1} of ${lenses.length}: ${l.name}`, what: i === 0 ? `${PAGE_INTROS.lenses.what} ${lensWhat(l)}` : lensWhat(l) }}
-        decided={lensDecided(s, l)}>
-        <ReportQuad xLow={l.x.low} xHigh={l.x.high} yLow={l.y.low} yHigh={l.y.high} height={560}
+        decided={lensDecided(s, l)} status={l.custom ? pageStatus(s, "lenses") : undefined}>
+        <ReportQuad xLow={l.x.low} xHigh={l.x.high} yLow={l.y.low} yHigh={l.y.high} height={strengthLine ? 520 : 560}
           points={opts.map((o) => ({ id: o.id, label: approachName(o.text), x: l.positions[o.id]?.x ?? 50, y: l.positions[o.id]?.y ?? 50, color: color(o.id), strong: o.id === s.topBet }))} />
+        {strengthLine && (
+          <div className="rp-lens-strengths">
+            {opts.map((o) => strengthLabels(s, o.id).length > 0 && (
+              <span key={o.id}><i style={{ background: color(o.id) }} /><b>{approachName(o.text)}:</b> {strengthLabels(s, o.id).join(", ")}</span>
+            ))}
+          </div>
+        )}
       </Page>
     ));
   });
@@ -330,7 +363,7 @@ export function ReportView({ id }: { id: string }) {
           <div><h2>Pass bar</h2><Bullets text={tp.signal} /></div>
           <div>
             <h2>Schedule</h2>
-            <ul className="rp-sched">{steps.map((st, i) => <li key={i}><b>{st.date}</b> {st.what} <span className="muted">({st.owner})</span></li>)}</ul>
+            <ul className="rp-sched">{steps.map((st, i) => <li key={i}><b>{st.date}</b> {st.what} <span className="muted">({ownerFor(s, i, st.owner)})</span></li>)}</ul>
           </div>
         </div>
       </Page>

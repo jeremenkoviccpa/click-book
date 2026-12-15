@@ -48,7 +48,9 @@ describe("locked Decider input", () => {
 
   it("puts the Decider's words in the hypothesis with light grammar only", () => {
     const h = assembleHypothesis(lockedSprint());
-    expect(h.slots.customer).toBe(asSlot(CUSTOMER));
+    expect(h.longSlots.customer).toBe(asSlot(CUSTOMER));
+    // The short sentence drops the Decider's aside, which is still a light edit of their words.
+    expect(h.slots.customer).toBe("people looking for a place to eat or drink through TikTok and Instagram");
     expect(h.slots.customer.startsWith("people looking for a place to eat or drink through TikTok and Instagram")).toBe(true);
     expect(h.slots.problem).toBe("to pick a place they switch between TikTok, Instagram, Google Maps, saved folders, ratings and checking if it's open now");
   });
@@ -68,7 +70,9 @@ describe("locked Decider input", () => {
     s.hypothesis.overrides.problem = "losing the spots they saved when it's time to eat";
     const h = assembleHypothesis(s);
     expect(h.rejected.sort()).toEqual(["customer", "problem"]);
-    expect(h.slots.customer).toBe(asSlot(CUSTOMER));
+    expect(h.longSlots.customer).toBe(asSlot(CUSTOMER));
+    // The short sentence drops the Decider's aside, which is still a light edit of their words.
+    expect(h.slots.customer).toBe("people looking for a place to eat or drink through TikTok and Instagram");
   });
 
   it("isLightEdit: keeps every content word, allows word forms, at most one new word", () => {
