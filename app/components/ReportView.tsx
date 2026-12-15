@@ -460,6 +460,10 @@ export function ReportView({ id }: { id: string }) {
   // Last: what the Decider still has to confirm, when answers were drafted for them.
   // Every drafted call gets its own line, so ticking this page clears exactly what page 1 counts.
   const calls = draftedCalls(s);
+  // The Decider is asked to confirm only the calls the bet rests on; the rest is "tell us if wrong".
+  const MUST = ["bet", "differentiators"];
+  const mustConfirm = MUST.flatMap((k) => calls.filter((c) => c.key === k));
+  const otherCalls = calls.filter((c) => !MUST.includes(c.key));
   const confirm = s.toConfirm?.filter((x) => x.trim()) ?? [];
   // Testing a drafted top bet with customers needs the Decider's go-ahead first.
   const needsGoAhead = !!tp && isDrafted(s, "bet") && !s.testGoAhead;
@@ -474,19 +478,21 @@ export function ReportView({ id }: { id: string }) {
           intro={{ title: `What ${decider} needs to confirm`, what: `These answers were drafted for ${decider}. Nothing here counts as decided until ${decider} confirms it.` }}>
           <div className="rp-cols two">
             <div>
-              <h2>The {calls.length} drafted {calls.length === 1 ? "call" : "calls"}</h2>
+              <h2>{mustConfirm.length + (needsGoAhead ? 1 : 0)} things to confirm</h2>
               <ol className="rp-confirm-list">
-                {calls.map((c) => <li key={c.key}><b>{c.title}.</b> {c.answer}.</li>)}
+                {mustConfirm.map((c) => <li key={c.key}><b>{c.title}.</b> {c.answer}.</li>)}
+                {needsGoAhead && <li><b>Go-ahead.</b> Test the top bet with customers. Round 1 doesn’t start until {decider} says go.</li>}
               </ol>
             </div>
             <div>
-              <h2>Also needs your OK</h2>
-              <ol className="rp-confirm-list" start={calls.length + 1}>
+              <h2>Only if something is wrong</h2>
+              <p className="rp-note">These were also drafted for {decider}. No reply needed unless one is off.</p>
+              <ul className="rp-confirm-rest">
+                {otherCalls.map((c) => <li key={c.key}><b>{c.title}.</b> {c.answer}.</li>)}
                 {confirm.map((c, i) => <li key={i}>{c}</li>)}
                 {hy.proposed && <li>The short wording of the customer and problem in the hypothesis, which shortens {decider}’s own words.</li>}
-                {placedFor && <li>Where the approaches sit on the {lenses.length} charts{first > 0 && last > 0 ? ` (pages ${first} to ${last})` : ""}. They were placed for you: move any dot you disagree with.</li>}
-                {needsGoAhead && <li>Go-ahead to test the top bet with customers. Round 1 doesn’t start until {decider} says go.</li>}
-              </ol>
+                {placedFor && <li>Where the approaches sit on the {lenses.length} charts{first > 0 && last > 0 ? ` (pages ${first} to ${last})` : ""}. Move any dot you disagree with.</li>}
+              </ul>
             </div>
           </div>
           <p className="rp-note">{s.setup.replyBy ? `Please reply by ${s.setup.replyBy}. ` : ""}To reply: tick on the PDF and send a photo{s.setup.replyChannel ? `, reply in ${s.setup.replyChannel}` : ""}, or book a 45-minute call.</p>
