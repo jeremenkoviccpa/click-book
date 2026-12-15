@@ -40,7 +40,7 @@ export function PrintView({ id }: { id: string }) {
     <div className="print-page">
       <div className="no-print print-bar">
         <Link href={`/sprint/${s.id}`}>← Back to sprint</Link>
-        <button className="primary" onClick={() => window.print()}>Print / Save as PDF</button>
+        <span className="row" style={{ marginTop: 0 }}><Link className="btn" href={`/sprint/${s.id}/report`}>Full sprint report</Link><button className="primary" onClick={() => window.print()}>Print / Save as PDF</button></span>
       </div>
       <article className="onepager verdict-page">
         <header>

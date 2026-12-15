@@ -1,0 +1,425 @@
+// The sprint report: one page per exercise, in sprint order, each opening with one line on what
+// the exercise is and one line on what was decided. Page 1 is for someone who wasn't in the
+// room: four plain lines and dated next steps, no method words. Everything here is pure so the
+// report view and the tests read the same data.
+
+import { assembleHypothesis } from "./hypothesis";
+import { deciderName, firstSentence } from "./locked";
+import { SCORECARD } from "./method";
+import { advantage, approaches, competitors, firstPick, gorilla, lensWins, noteText, pickedNotes, scaleById } from "./sprint";
+import { plainLines, sprintTerms } from "./summary";
+import { riskiestAssumption, weakestParts } from "./testplan";
+import { missedLenses } from "./verdict";
+import { chartFlags, diffPoints } from "./chart";
+import type { Lens, Note, Scale, Sprint } from "./types";
+
+const clean = (t: string) => t.replace(/\s+/g, " ").trim();
+const cap = (t: string) => (t ? t[0].toUpperCase() + t.slice(1) : t);
+/** Lower-case the first letter unless the first word looks like a name ("Google Maps", "GeoTok"). */
+const lowerStart = (t: string) => (/^(?:[A-Z][a-z]+\s+[A-Z]|[A-Z]{2}|[A-Z][a-z]*[A-Z])/.test(t) ? t : t.replace(/^./, (c) => c.toLowerCase()));
+const endDot = (t: string) => (t && !/[.!?…]$/.test(t) ? `${t}.` : t);
+
+/**
+ * An approach's name for charts and lists: the part before the colon ("The Closish map: every…"
+ * → "The Closish map"). Never clipped; a name with no short head stays whole and wraps.
+ */
+export function approachName(text: string): string {
+  const t = clean(text);
+  const head = t.split(/:\s| — /)[0];
+  return head.split(" ").length <= 8 ? head.replace(/[.]$/, "") : t;
+}
+
+/** What follows the name: "The Closish map: every nearby place…" → "Every nearby place…". */
+export function approachRest(text: string): string {
+  const t = clean(text);
+  const name = approachName(t);
+  const rest = t.slice(name.length).replace(/^[:\s—-]+/, "");
+  return rest ? endDot(rest[0].toUpperCase() + rest.slice(1)) : endDot(t);
+}
+
+/** "a", "a and b", "a, b and c" */
+export const listJoin = (xs: string[]) => (xs.length <= 1 ? xs[0] ?? "" : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
+
+// ---------- page 1: plain words only ----------
+
+/**
+ * Swap method words for plain ones, for the page a newcomer reads. Names of approaches stay as
+ * they are; anything the swaps can't fix is caught by `pageOneProblems`.
+ */
+export function plainify(s: Sprint, text: string): string {
+  const bet = approachName(noteText(s, "options", s.topBet)) || "the first idea";
+  const backup = approachName(noteText(s, "options", s.backup)) || "the second idea";
+  return clean(text)
+    .replace(/\bthe top[- ]bet\b/gi, bet)
+    .replace(/\btop[- ]bet\b/gi, bet)
+    .replace(/\bthe backup\b/gi, backup)
+    .replace(/\bbackup\b/gi, backup)
+    .replace(/\b(the )?2\s*x\s*2( chart)?\b/gi, "how we stand apart")
+    .replace(/\b(the )?(founding )?hypothesis\b/gi, "our main assumption")
+    .replace(/\bthe gorilla\b/gi, gorilla(s)?.text ?? "the biggest rival")
+    .replace(/\bdifferentiators?\b/gi, "what makes us different")
+    .replace(/\bthe decider\b/gi, deciderName(s));
+}
+
+export interface PlainVerdictLine {
+  key: "build" | "why" | "risk" | "fallback";
+  label: string;
+  text: string;
+}
+
+/** The verdict in four plain lines: what we build, why, the risk, and what we do if it fails. */
+export function plainVerdict(s: Sprint): PlainVerdictLine[] {
+  const plain = Object.fromEntries(plainLines(s).map((l) => [l.key, l.text]));
+  const build = plain.build || noteText(s, "options", s.topBet);
+  const note = firstSentence(s.decisionNote ?? "");
+  const problem = firstSentence(firstPick(s, "problem")).replace(/[.!?]$/, "");
+  const why = s.verdict?.why || plain.why || (note && !sprintTerms(note).length ? note : "") || (problem ? `It answers the problem: ${lowerStart(problem)}` : "");
+  const written = clean(s.verdict?.weak ?? "");
+  const risk = written && !sprintTerms(written).length
+    ? written
+    : s.topBet ? `Not proven yet: ${riskiestAssumption(s, weakestParts(s)[0]).replace(/^./, (c) => c.toLowerCase())}` : "";
+  const backupText = noteText(s, "options", s.backup);
+  const fallback = backupText ? `We switch to ${/^[^:]{1,40}:/.test(backupText) ? backupText : lowerStart(backupText)}` : "";
+  const lines: PlainVerdictLine[] = [
+    { key: "build", label: "What we build first", text: endDot(firstSentence(build)) },
+    { key: "why", label: "Why", text: endDot(firstSentence(why)) },
+    { key: "risk", label: "The risk", text: endDot(firstSentence(risk)) },
+    { key: "fallback", label: "If it doesn't work", text: endDot(fallback) },
+  ];
+  return lines.map((l) => ({ ...l, text: plainify(s, l.text) })).filter((l) => l.text);
+}
+
+export interface NextStep {
+  what: string;
+  detail?: string;
+  owner: string;
+  /** Workdays after the sprint, 1-based. `to` is set for a span. */
+  from: number;
+  to?: number;
+  date: string;
+}
+
+export interface ScheduleItem {
+  from: number;
+  to?: number;
+  text: string;
+}
+
+/** "Day 1 recruit… Days 2 to 4 run… Day 5: decide." → dated items. Text without day numbers gives nothing. */
+export function parseSchedule(text: string): ScheduleItem[] {
+  const parts = clean(text).split(/(?<=[.;])\s+(?=Days?\s+\d)/i);
+  const out: ScheduleItem[] = [];
+  for (const part of parts) {
+    const m = part.match(/^Days?\s+(\d+)(?:\s*(?:to|–|—|-|and|&)\s*(\d+))?\s*[:,.–—-]?\s*(.+?)[.;]?$/i);
+    if (!m) continue;
+    const from = Number(m[1]);
+    const to = m[2] ? Number(m[2]) : undefined;
+    out.push({ from, to: to && to !== from ? to : undefined, text: cap(m[3].trim()) });
+  }
+  return out;
+}
+
+/** The date `n` workdays after `start` (Monday to Friday), in UTC. */
+export function addWorkdays(start: Date, n: number): Date {
+  const d = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), start.getUTCDate()));
+  let left = n;
+  while (left > 0) {
+    d.setUTCDate(d.getUTCDate() + 1);
+    const wd = d.getUTCDay();
+    if (wd !== 0 && wd !== 6) left--;
+  }
+  return d;
+}
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+export const dayLabel = (d: Date) => `${DAYS[d.getUTCDay()]} ${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}`;
+
+function dateRange(start: Date, from: number, to?: number): string {
+  const a = addWorkdays(start, from);
+  if (!to) return dayLabel(a);
+  return `${dayLabel(a)} – ${dayLabel(addWorkdays(start, to))}`;
+}
+
+/** Who runs the test: the facilitator if there is one, else the Decider (solo runs). */
+export function testOwner(s: Sprint): string {
+  return s.participants.find((p) => p.role === "facilitator")?.name || deciderName(s);
+}
+
+/** The step's sentence for "Pass: …" / "Fail: …" in the after-the-test text. */
+function outcome(text: string, word: "pass" | "mixed" | "fail"): string {
+  const m = clean(text).match(new RegExp(`\\b${word}:\\s*([^]*?)(?=\\s+(?:pass|mixed|fail):|$)`, "i"));
+  return m ? firstSentence(m[1].trim()) : "";
+}
+
+const BUILT_IN_SCHEDULE: ScheduleItem[] = [
+  { from: 1, to: 2, text: "Build the test version" },
+  { from: 3, text: "Find and book five people" },
+  { from: 4, text: "Run the sessions" },
+  { from: 5, text: "Score the results and decide" },
+];
+
+/**
+ * Three to five concrete steps, each with an owner and a date, taken from the first test plan:
+ * the schedule's days become dates counted in workdays from the sprint, and the last step is
+ * what happens after the test.
+ */
+export function nextSteps(s: Sprint, start = new Date(s.updatedAt)): NextStep[] {
+  const tp = s.testPlan;
+  if (!tp) return [];
+  const runner = testOwner(s);
+  const decider = deciderName(s);
+  const parsed = parseSchedule(tp.schedule);
+  const items = (parsed.length >= 2 ? parsed : BUILT_IN_SCHEDULE).slice(0, 4);
+  const pass = clean(plainLines(s).find((l) => l.key === "pass")?.text ?? outcome(tp.signal, "pass"));
+  const steps: NextStep[] = items.map((it) => {
+    const decides = /\b(decide|score|review)\b/i.test(it.text);
+    let detail: string | undefined;
+    if (decides && pass) detail = `It passes if ${pass.replace(/^./, (c) => c.toLowerCase())}`;
+    else if (/\brecruit|book|find\b/i.test(it.text)) detail = `Who: ${lowerStart(firstSentence(tp.recruit))}`;
+    else if (/\bsessions?\b/i.test(it.text)) detail = `Compared with: ${firstSentence(tp.versus)}`;
+    else if (/\bbuild|prototype|fake\b/i.test(it.text)) detail = firstSentence(tp.experiment);
+    return {
+      what: endDot(it.text),
+      detail: detail ? endDot(detail) : undefined,
+      owner: decides ? decider : runner,
+      from: it.from,
+      to: it.to,
+      date: dateRange(start, it.from, it.to),
+    };
+  });
+  const after = outcome(tp.next, "pass");
+  if (after) {
+    const last = Math.max(...items.map((i) => i.to ?? i.from));
+    const fail = outcome(tp.next, "fail");
+    steps.push({
+      what: `If it passes: ${after.replace(/^./, (c) => c.toLowerCase())}`,
+      detail: fail ? `If it fails: ${fail.replace(/^./, (c) => c.toLowerCase())}` : undefined,
+      owner: decider,
+      from: last + 1,
+      date: `From ${dayLabel(addWorkdays(start, last + 1))}`,
+    });
+  }
+  return steps.slice(0, 5).map((st) => ({ ...st, what: plainify(s, st.what), detail: st.detail && plainify(s, st.detail) }));
+}
+
+/** Method words left on page 1, for the test and for a warning in the view. */
+export function pageOneProblems(s: Sprint): string[] {
+  const texts = [...plainVerdict(s).map((l) => l.text), ...nextSteps(s).flatMap((n) => [n.what, n.detail ?? ""])];
+  return texts.flatMap((t) => sprintTerms(t).map((term) => `${term}: ${t}`));
+}
+
+// ---------- the exercise pages ----------
+
+export type ReportPageKey =
+  | "basics"
+  | "classic"
+  | "custom"
+  | "chart"
+  | "principles"
+  | "approaches"
+  | "lenses"
+  | "wins"
+  | "decide"
+  | "hypothesis"
+  | "test";
+
+export interface PageIntro {
+  title: string;
+  /** One line on what the exercise is, in our own words. */
+  what: string;
+}
+
+export const PAGE_INTROS: Record<ReportPageKey, PageIntro> = {
+  basics: { title: "The Basics", what: "Who we serve, what hurts, why we are the ones to fix it, and who we are up against." },
+  classic: { title: "Classic differentiators", what: "We rated ourselves and each competitor on eight common ways products differ, like fast or simple." },
+  custom: { title: "Custom differentiators", what: "We wrote our own scales, ones where we stand out and the others look ordinary, then picked two." },
+  chart: { title: "Differentiation chart", what: "The two picked scales become a chart. We want to sit alone in the top right, far from everyone else." },
+  principles: { title: "Principles and Mini Manifesto", what: "A few working rules that keep our difference real, plus safeguards so success does no harm." },
+  approaches: { title: "Approaches", what: "Every way we could go after the problem, each with one line on why it could work." },
+  lenses: { title: "Magic Lenses", what: "We placed every approach on charts that each look from one angle. Top right is good on both counts." },
+  wins: { title: "Magic Lenses: who keeps winning", what: "How many charts put each approach in the top right." },
+  decide: { title: "Decide", what: "We looked for the approach that keeps winning, then picked one to bet on and one to fall back on." },
+  hypothesis: { title: "Founding Hypothesis", what: "Everything we decided, in one sentence we can prove wrong." },
+  test: { title: "First test", what: "The smallest, fastest test of the part we are least sure about." },
+};
+
+const right = (sc?: Scale) => sc?.right ?? "";
+
+/** Scales voted into the shortlist, and the two chosen as axes. */
+export function scalePicks(s: Sprint) {
+  const axes = s.axes.filter((x): x is string => !!x);
+  return { voted: new Set(s.scaleVotes), axes: new Set(axes) };
+}
+
+/** Our score minus the best competitor's on a scale. */
+export function lead(s: Sprint, sc: Scale): number {
+  const us = sc.scores.us ?? 50;
+  const best = Math.max(...competitors(s).map((c) => sc.scores[c.id] ?? 50), 0);
+  return us - best;
+}
+
+export interface LensChart {
+  id: string;
+  name: string;
+  /** Whose eyes the lens looks through, if any. */
+  rival?: string;
+  x: Lens["x"];
+  y: Lens["y"];
+  positions: Lens["positions"];
+  custom: boolean;
+  day1: boolean;
+}
+
+/** Every lens in sprint order, with the day 1 chart last (it counts as a lens). */
+export function lensCharts(s: Sprint): LensChart[] {
+  const out: LensChart[] = s.lenses.map((l) => ({ id: l.id, name: l.name, rival: l.rival, x: l.x, y: l.y, positions: l.positions, custom: !l.builtin, day1: false }));
+  const x = scaleById(s, s.axes[0]);
+  const y = scaleById(s, s.axes[1]);
+  if (x && y && Object.keys(s.diffLensPositions).length)
+    out.push({
+      id: "day1",
+      name: "Day 1 chart",
+      x: { low: x.left, high: x.right },
+      y: { low: y.left, high: y.right },
+      positions: s.diffLensPositions,
+      custom: false,
+      day1: true,
+    });
+  return out;
+}
+
+/** Approaches in the top right of one lens, by name. */
+export function lensWinners(s: Sprint, l: LensChart): Note[] {
+  return approaches(s).filter((o) => {
+    const p = l.positions[o.id];
+    return p && p.x > 50 && p.y > 50;
+  });
+}
+
+export interface WinBar {
+  id: string;
+  name: string;
+  wins: number;
+  of: number;
+  bet: boolean;
+  backup: boolean;
+}
+
+/** Wins per approach across all lenses, most first (sprint order on ties). */
+export function winBars(s: Sprint): WinBar[] {
+  const wins = lensWins(s);
+  const of = lensCharts(s).length;
+  return approaches(s)
+    .map((o, i) => ({ i, bar: { id: o.id, name: approachName(o.text), wins: wins[o.id] ?? 0, of, bet: o.id === s.topBet, backup: o.id === s.backup } }))
+    .sort((a, b) => b.bar.wins - a.bar.wins || a.i - b.i)
+    .map((x) => x.bar);
+}
+
+/** One line per page on what was decided, built from the sprint's own picks. */
+export function decidedLine(s: Sprint, key: ReportPageKey): string {
+  const names = (ids: Iterable<string>) => [...ids].map((id) => right(scaleById(s, id))).filter(Boolean);
+  const { voted, axes } = scalePicks(s);
+  switch (key) {
+    case "basics": {
+      const g = gorilla(s);
+      const caps = [advantage(s, "capability"), advantage(s, "insight"), advantage(s, "motivation")].filter(Boolean).length;
+      return `${caps} advantages and ${competitors(s).length} competitors kept${g ? `; ${g.text} is the one to beat` : ""}.`;
+    }
+    case "classic": {
+      const picked = s.scales.filter((sc) => !sc.custom && voted.has(sc.id)).map(right);
+      const leads = s.scales.filter((sc) => !sc.custom && lead(s, sc) > 0).map(right);
+      if (picked.length) return `Shortlisted: ${listJoin(picked)}. We lead the field on ${leads.length} of ${s.scales.filter((x) => !x.custom).length}.`;
+      return leads.length ? `We lead the field on ${listJoin(leads)}.` : "We lead on none of the classic scales.";
+    }
+    case "custom": {
+      const ax = names(axes);
+      return ax.length === 2 ? `The two picked: “${ax[0]}” and “${ax[1]}”.` : "No pair picked yet.";
+    }
+    case "chart": {
+      const pts = diffPoints(s);
+      if (!pts.length) return "No chart yet.";
+      const flag = chartFlags(pts)[0];
+      return flag.level === "ok" ? `${s.setup.project} sits alone in the top right. No competitor is past the middle on both.` : flag.text;
+    }
+    case "principles": {
+      const ps = pickedNotes(s, "principles");
+      const safe = ps.filter((p) => p.tag === "safeguard").length;
+      return `${ps.length - safe} working rules and ${safe} safeguard${safe === 1 ? "" : "s"}, with the chart they make the Mini Manifesto.`;
+    }
+    case "approaches": {
+      const kept = approaches(s).length;
+      const dropped = s.boards.options.notes.length - kept;
+      return `${kept} approaches kept${dropped > 0 ? `, ${dropped} dropped` : ""}.`;
+    }
+    case "lenses":
+    case "wins": {
+      const bars = winBars(s);
+      if (!bars.length) return "No approaches placed yet.";
+      const top = bars.filter((b) => b.wins === bars[0].wins);
+      return `${listJoin(top.map((b) => b.name))} ${top.length > 1 ? "win" : "wins"} most: top right on ${bars[0].wins} of ${bars[0].of} charts${top.length > 1 ? " each" : ""}.`;
+    }
+    case "decide": {
+      const bet = approachName(noteText(s, "options", s.topBet));
+      const backup = approachName(noteText(s, "options", s.backup));
+      if (!bet) return "No top bet picked yet.";
+      return `Top bet: ${bet}.${backup ? ` Backup: ${backup}.` : ""}`;
+    }
+    case "hypothesis": {
+      const card = s.hypothesis.scorecard;
+      const unsure = SCORECARD.filter((q) => card[q.id] === "not-yet").map((q) => q.q.replace(/\?$/, "").toLowerCase());
+      return unsure.length ? `Least sure about: ${listJoin(unsure)}. That is what the first test checks.` : "No part marked as unproven.";
+    }
+    case "test": {
+      const tp = s.testPlan;
+      if (!tp) return "No test planned yet.";
+      const pass = plainLines(s).find((l) => l.key === "pass")?.text || outcome(tp.signal, "pass") || firstSentence(tp.signal);
+      return `It passes if ${lowerStart(pass)}`;
+    }
+  }
+}
+
+/** The lines the lens page opens with. */
+export function lensDecided(s: Sprint, l: LensChart): string {
+  const w = lensWinners(s, l).map((o) => approachName(o.text));
+  const bet = s.topBet && l.positions[s.topBet];
+  const betName = approachName(noteText(s, "options", s.topBet));
+  const betLine = bet && betName && !(bet.x > 50 && bet.y > 50) ? ` ${betName} misses it.` : "";
+  return `${w.length ? `Top right: ${listJoin(w)}.` : "Nothing lands in the top right."}${betLine}`;
+}
+
+export function lensWhat(l: LensChart): string {
+  if (l.day1) return `Our differentiation chart as a lens: does each approach deliver “${l.x.high}” and “${l.y.high}”?`;
+  const who = l.rival ? `Through the eyes of a ${l.rival.replace(/^./, (c) => c.toLowerCase())}: ` : "From the Decider's own criteria: ";
+  return `${who}${l.x.high.replace(/^./, (c) => c.toLowerCase())}, and ${l.y.high.replace(/^./, (c) => c.toLowerCase())}?`;
+}
+
+/** Customer and problem as the report shows them, with who set them. */
+export function basics(s: Sprint) {
+  const g = gorilla(s);
+  return {
+    customer: firstPick(s, "customer"),
+    problem: firstPick(s, "problem"),
+    capability: advantage(s, "capability"),
+    insight: advantage(s, "insight"),
+    motivation: advantage(s, "motivation"),
+    gorilla: g,
+    alternatives: competitors(s).filter((c) => c.id !== g?.id),
+  };
+}
+
+/** The hypothesis sentence, cleaned for print (no placeholder brackets when parts are missing). */
+export function hypothesisSentence(s: Sprint): { sentence: string; complete: boolean } {
+  const h = assembleHypothesis(s);
+  return { sentence: h.sentence, complete: h.missing.length === 0 };
+}
+
+/** "1. Ask… 2. Task A… Time it. 3. …" → one item per numbered step; sentences inside a step stay together. */
+export function numberedSteps(text: string): string[] {
+  const t = clean(text);
+  if (!/(^|\s)1\.\s/.test(t)) return t ? [t] : [];
+  return t.split(/(?:^|\s+)\d+\.\s+/).map((x) => x.trim()).filter(Boolean);
+}
+
+/** Where the top bet falls short, by lens name. */
+export const betMisses = (s: Sprint) => missedLenses(s);

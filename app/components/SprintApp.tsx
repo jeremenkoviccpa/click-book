@@ -95,6 +95,7 @@ export function SprintApp({ id }: { id: string }) {
               <button className="link small" onClick={() => ident.choose(null)}>Switch person</button>
             </div>
           )}
+          <Link href={`/sprint/${sprint.id}/report`} className="btn primary">Sprint report</Link>
           <Link href={`/sprint/${sprint.id}/print`} className="btn">Print one-pager</Link>
           <div className="muted small">{ai ? (ai.ai ? `AI rivals: ${ai.model}` : "Built-in prompts (no API key)") : ""}</div>
         </div>

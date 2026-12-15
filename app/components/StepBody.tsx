@@ -706,7 +706,8 @@ function Hypothesis({ sprint, update, go }: P) {
       </div>
       <div className="row">
         <button onClick={() => navigator.clipboard?.writeText(h.sentence)}>Copy sentence</button>
-        <Link className="btn primary" href={`/sprint/${sprint.id}/print`}>Print the one-page sprint</Link>
+        <Link className="btn primary" href={`/sprint/${sprint.id}/report`}>Sprint report (PDF)</Link>
+        <Link className="btn" href={`/sprint/${sprint.id}/print`}>One-pager</Link>
       </div>
     </div>
   );

@@ -57,6 +57,7 @@ export default function Home() {
               <div className="muted small">Step {s.current} · {done}/{STEPS.length} done · updated {new Date(s.updatedAt).toLocaleString()}</div>
               <div className="row">
                 <Link className="btn" href={`/sprint/${s.id}`}>Open</Link>
+                <Link className="btn" href={`/sprint/${s.id}/report`}>Report</Link>
                 <Link className="btn" href={`/sprint/${s.id}/print`}>One-pager</Link>
                 <button onClick={() => exportOne(s)}>Export</button>
                 <button className="link" onClick={() => { deleteSprint(s.id); setList(listSprints()); }}>Delete</button>

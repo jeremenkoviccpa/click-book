@@ -1,0 +1,349 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useRef, type ReactNode } from "react";
+import { deciderName, firstSentence, isLocked } from "@/lib/locked";
+import { OPTION_COLORS, SCORECARD } from "@/lib/method";
+import {
+  approachName, approachRest, basics, betMisses, decidedLine, hypothesisSentence, lead, lensCharts, lensDecided, lensWhat, nextSteps, numberedSteps,
+  PAGE_INTROS, pageOneProblems, plainVerdict, scalePicks, winBars, type ReportPageKey,
+} from "@/lib/report";
+import { approaches, competitors, pickedNotes } from "@/lib/sprint";
+import { importSprint } from "@/lib/storage";
+import { toBullets, verdictLines } from "@/lib/verdict";
+import { diffPoints } from "@/lib/chart";
+import type { Sprint } from "@/lib/types";
+import { ReportQuad, ScaleStrips, WinBarsChart, type StripEntity } from "./ReportCharts";
+import { useSprint } from "./useSprint";
+
+const US = "#e4572e";
+const RIVALS = ["#1d1b18", "#2e86ab", "#4c9f38", "#a23b72", "#f18f01", "#6a4c93", "#3d5a80", "#8d99ae"];
+
+function Page({ n, total, s, intro, decided, children, className = "" }: {
+  n: number; total: number; s: Sprint; intro?: { title: string; what: string }; decided?: string; children: ReactNode; className?: string;
+}) {
+  return (
+    <section className={`rp-page ${className}`}>
+      {intro && (
+        <header className="rp-head">
+          <div className="rp-eyebrow">{s.setup.project} · Sprint report</div>
+          <h1>{intro.title}</h1>
+          <dl className="rp-lines">
+            <dt>What it is</dt><dd>{intro.what}</dd>
+            {decided && <><dt className="decided">What we decided</dt><dd className="decided">{decided}</dd></>}
+          </dl>
+        </header>
+      )}
+      <div className="rp-body">{children}</div>
+      <footer className="rp-foot">{n} / {total}</footer>
+    </section>
+  );
+}
+
+function Bullets({ text }: { text: string }) {
+  const items = toBullets(text);
+  if (items.length <= 1) return <p>{items[0] ?? ""}</p>;
+  return <ul>{items.map((b, i) => <li key={i}>{b}</li>)}</ul>;
+}
+
+/** The companies on the differentiator charts, with a legend naming every one. */
+function entities(s: Sprint): { ents: StripEntity[]; legend: ReactNode } {
+  const comps = competitors(s);
+  const g = s.boards.competition.gorillaId;
+  const ents: StripEntity[] = [{ id: "us", color: US, us: true }, ...comps.map((c, i) => ({ id: c.id, color: RIVALS[i % RIVALS.length] }))];
+  return {
+    ents,
+    legend: (
+      <div className="rp-legend">
+        <span><i style={{ background: US }} className="big" />{s.setup.project} (us)</span>
+        {comps.map((c, i) => <span key={c.id}><i style={{ background: RIVALS[i % RIVALS.length] }} />{c.text}{c.id === g ? " (the one to beat)" : ""}</span>)}
+      </div>
+    ),
+  };
+}
+
+/** One page per exercise, in sprint order, A4 landscape. Page 1 is plain words for anyone. */
+export function ReportView({ id }: { id: string }) {
+  const { sprint: s, missing } = useSprint(id);
+  const file = useRef<HTMLInputElement>(null);
+  const router = useRouter();
+
+  if (missing)
+    return (
+      <main className="center">
+        <p>This sprint isn’t saved in this browser yet. Open its JSON file to see the report.</p>
+        <div className="row">
+          <button className="primary" onClick={() => file.current?.click()}>Open sprint file</button>
+          <Link className="btn" href="/">Back</Link>
+        </div>
+        <input ref={file} type="file" accept="application/json" hidden onChange={async (e) => {
+          const f = e.target.files?.[0];
+          if (!f) return;
+          try {
+            const imported = importSprint(await f.text());
+            if (imported.id === id) window.location.reload();
+            else router.push(`/sprint/${imported.id}/report`);
+          } catch { /* not a sprint file */ }
+        }} />
+      </main>
+    );
+  if (!s) return <main className="center muted">Loading…</main>;
+
+  const opts = approaches(s);
+  const color = (oid: string) => OPTION_COLORS[Math.max(0, opts.findIndex((o) => o.id === oid)) % OPTION_COLORS.length];
+  const lenses = lensCharts(s);
+  const b = basics(s);
+  const { voted, axes } = scalePicks(s);
+  const { ents, legend } = entities(s);
+  const strip = (custom: boolean) =>
+    s.scales.filter((sc) => sc.custom === custom).map((sc) => ({
+      id: sc.id, left: sc.left, right: sc.right, scores: sc.scores, lead: lead(s, sc),
+      pick: axes.has(sc.id) ? ("chosen" as const) : voted.has(sc.id) ? ("shortlist" as const) : undefined,
+    }));
+  const steps = nextSteps(s);
+  const jargon = pageOneProblems(s);
+  const verdict = Object.fromEntries(verdictLines(s).map((l) => [l.key, l.text]));
+  const misses = betMisses(s);
+  const h = hypothesisSentence(s);
+  const tp = s.testPlan;
+  const date = new Date(s.updatedAt).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" });
+  const decider = deciderName(s);
+
+  const key = (k: ReportPageKey) => ({ intro: PAGE_INTROS[k], decided: decidedLine(s, k) });
+  const pages: Array<{ id: string; render: (n: number, total: number) => ReactNode }> = [];
+  const add = (pid: string, render: (n: number, total: number) => ReactNode) => pages.push({ id: pid, render });
+
+  // 1. Summary and what happens next: plain words only.
+  add("summary", (n, t) => (
+    <Page n={n} total={t} s={s} className="rp-summary">
+      <header className="rp-head">
+        <div className="rp-eyebrow">{date} · Decided by {decider}{s.setup.standIn ? ` (${s.setup.standIn})` : ""}</div>
+        <h1>{s.setup.project}: where we landed</h1>
+      </header>
+      <dl className="rp-verdict">
+        {plainVerdict(s).map((l) => <div key={l.key}><dt>{l.label}</dt><dd>{l.text}</dd></div>)}
+      </dl>
+      <h2>What happens next</h2>
+      {steps.length ? (
+        <table className="rp-steps">
+          <thead><tr><th>#</th><th>Step</th><th>Owner</th><th>When</th></tr></thead>
+          <tbody>
+            {steps.map((st, i) => (
+              <tr key={i}>
+                <td className="num">{i + 1}</td>
+                <td><b>{st.what}</b>{st.detail && <div className="muted">{st.detail}</div>}</td>
+                <td className="owner">{st.owner}</td>
+                <td className="when">{st.date}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : <p className="muted">No test planned yet. Plan the first test to get dated next steps.</p>}
+      {jargon.length > 0 && <p className="no-print rp-warn">Method words left on this page: {jargon.join(" · ")}</p>}
+    </Page>
+  ));
+
+  // 2. The Basics
+  add("basics", (n, t) => (
+    <Page n={n} total={t} s={s} {...key("basics")}>
+      <div className="rp-cols two">
+        <div>
+          <h2>Customer</h2>
+          <p className="rp-big">{b.customer || "Not set"}</p>
+          {isLocked(s, "customer") && <p className="muted small">In {decider}’s own words, set before the sprint.</p>}
+          <h2>Problem</h2>
+          <p className="rp-big">{b.problem || "Not set"}</p>
+          {isLocked(s, "problem") && <p className="muted small">In {decider}’s own words, set before the sprint.</p>}
+        </div>
+        <div>
+          <h2>Our advantages</h2>
+          <dl className="rp-dl">
+            <dt>Capability</dt><dd>{b.capability || "Not set"}</dd>
+            <dt>Insight</dt><dd>{b.insight || "Not set"}</dd>
+            <dt>Motivation</dt><dd>{b.motivation || "Not set"}</dd>
+          </dl>
+          <h2>Competition</h2>
+          <dl className="rp-dl">
+            <dt>The one to beat</dt><dd><b>{b.gorilla?.text ?? "Not picked"}</b></dd>
+            <dt>Alternatives</dt>
+            <dd><ul>{b.alternatives.map((c) => <li key={c.id}>{c.text}</li>)}</ul></dd>
+          </dl>
+        </div>
+      </div>
+    </Page>
+  ));
+
+  // 3. Classic differentiators
+  add("classic", (n, t) => (
+    <Page n={n} total={t} s={s} {...key("classic")}>
+      {legend}
+      <ScaleStrips rows={strip(false)} entities={ents} />
+      <p className="rp-note">Shaded rows were voted onto the shortlist. The number on the right is our score minus the best competitor’s, out of 100.</p>
+    </Page>
+  ));
+
+  // 4. Custom differentiators
+  add("custom", (n, t) => (
+    <Page n={n} total={t} s={s} {...key("custom")}>
+      {legend}
+      <ScaleStrips rows={strip(true)} entities={ents} />
+      <p className="rp-note">Dark shading: the two picked for the chart. Light shading: shortlisted.</p>
+    </Page>
+  ));
+
+  // 5. The 2x2
+  const dp = diffPoints(s);
+  add("chart", (n, t) => (
+    <Page n={n} total={t} s={s} {...key("chart")} className="rp-chartpage">
+      {dp.length ? (() => {
+        const x = s.scales.find((sc) => sc.id === s.axes[0])!;
+        const y = s.scales.find((sc) => sc.id === s.axes[1])!;
+        return (
+          <ReportQuad xLow={x.left} xHigh={x.right} yLow={y.left} yHigh={y.right} height={560}
+            points={dp.map((p, i) => ({ id: p.id, label: p.label, x: p.x, y: p.y, color: p.us ? US : RIVALS[(i - 1) % RIVALS.length], strong: p.us, note: p.gorilla ? "the one to beat" : undefined }))} />
+        );
+      })() : <p className="muted">No chart yet.</p>}
+    </Page>
+  ));
+
+  // 6. Principles and the Mini Manifesto
+  const principles = pickedNotes(s, "principles");
+  add("principles", (n, t) => (
+    <Page n={n} total={t} s={s} {...key("principles")}>
+      <div className="rp-manifesto">
+        <div>
+          <h2>Mini Manifesto</h2>
+          {dp.length > 0 && (() => {
+            const x = s.scales.find((sc) => sc.id === s.axes[0])!;
+            const y = s.scales.find((sc) => sc.id === s.axes[1])!;
+            return <ReportQuad xLow={x.left} xHigh={x.right} yLow={y.left} yHigh={y.right} width={720} height={600}
+              points={dp.map((p, i) => ({ id: p.id, label: p.label, x: p.x, y: p.y, color: p.us ? US : RIVALS[(i - 1) % RIVALS.length], strong: p.us }))} />;
+          })()}
+        </div>
+        <div>
+          <h2>Principles</h2>
+          <ol className="rp-principles">
+            {principles.map((p) => (
+              <li key={p.id}>{p.text}<span className={`rp-tag ${p.tag === "safeguard" ? "safe" : ""}`}>{p.tag === "safeguard" ? "Safeguard" : "Working rule"}</span></li>
+            ))}
+          </ol>
+        </div>
+      </div>
+    </Page>
+  ));
+
+  // 7. Approaches
+  const all = s.boards.options.notes;
+  add("approaches", (n, t) => (
+    <Page n={n} total={t} s={s} {...key("approaches")}>
+      <ol className="rp-approaches">
+        {all.map((o) => {
+          const kept = opts.some((x) => x.id === o.id);
+          const why = s.summaries[o.id]?.why;
+          return (
+            <li key={o.id} className={kept ? "" : "dropped"}>
+              <i style={{ background: kept ? color(o.id) : "#c9c0b0" }} />
+              <div>
+                <b>{approachName(o.text)}</b>
+                {o.id === s.topBet && <span className="rp-tag bet">Top bet</span>}
+                {o.id === s.backup && <span className="rp-tag backup">Backup</span>}
+                {!kept && <span className="rp-tag">Dropped</span>}
+                <div>{why ? firstSentence(why) : approachRest(o.text)}</div>
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+    </Page>
+  ));
+
+  // 8. Magic Lenses, one chart per page, then the wins
+  lenses.forEach((l, i) => {
+    add(`lens-${l.id}`, (n, t) => (
+      <Page n={n} total={t} s={s} className="rp-chartpage"
+        intro={{ title: `${PAGE_INTROS.lenses.title} ${i + 1} of ${lenses.length}: ${l.name}`, what: i === 0 ? `${PAGE_INTROS.lenses.what} ${lensWhat(l)}` : lensWhat(l) }}
+        decided={lensDecided(s, l)}>
+        <ReportQuad xLow={l.x.low} xHigh={l.x.high} yLow={l.y.low} yHigh={l.y.high} height={560}
+          points={opts.map((o) => ({ id: o.id, label: approachName(o.text), x: l.positions[o.id]?.x ?? 50, y: l.positions[o.id]?.y ?? 50, color: color(o.id), strong: o.id === s.topBet }))} />
+      </Page>
+    ));
+  });
+  add("wins", (n, t) => (
+    <Page n={n} total={t} s={s} {...key("wins")}>
+      <WinBarsChart bars={winBars(s).map((w) => ({ id: w.id, name: w.name, value: w.wins, of: w.of, color: w.bet ? US : w.backup ? "#2e86ab" : "#b8b0a2", tag: w.bet ? "top bet" : w.backup ? "backup" : undefined }))} />
+      <p className="rp-note">Charts counted: {lenses.map((l) => l.name).join(" · ")}.</p>
+    </Page>
+  ));
+
+  // 9. Decide
+  add("decide", (n, t) => (
+    <Page n={n} total={t} s={s} {...key("decide")}>
+      <div className="rp-cols two">
+        <div>
+          <div className="rp-card bet"><div className="rp-label">Top bet</div><b>{verdict.bet}</b><div>{s.topBet && opts.find((o) => o.id === s.topBet)?.text}</div></div>
+          <div className="rp-card backup"><div className="rp-label">Backup</div><b>{verdict.backup}</b><div>{s.backup && opts.find((o) => o.id === s.backup)?.text}</div></div>
+          <h2>Weak spot</h2>
+          <p>{verdict.weak}</p>
+          {misses.length > 0 && <p className="muted small">Misses the top right on: {misses.join(", ")}.</p>}
+        </div>
+        <div>
+          <h2>Why</h2>
+          {s.decisionNote ? <Bullets text={s.decisionNote} /> : <p>{verdict.why}</p>}
+          <h2>How sure we are</h2>
+          <div className="rp-score">
+            {SCORECARD.map((q) => {
+              const a = s.hypothesis.scorecard[q.id];
+              return <span key={q.id} className={a ?? "unset"}>{q.q} <b>{a === "not-yet" ? "Not yet" : a === "yes" ? "Yes" : a === "maybe" ? "Maybe" : "?"}</b></span>;
+            })}
+          </div>
+        </div>
+      </div>
+    </Page>
+  ));
+
+  // 10. Founding Hypothesis
+  add("hypothesis", (n, t) => (
+    <Page n={n} total={t} s={s} {...key("hypothesis")} className="rp-hypo">
+      <blockquote>{h.sentence}</blockquote>
+    </Page>
+  ));
+
+  // 11. First test
+  if (tp)
+    add("test", (n, t) => (
+      <Page n={n} total={t} s={s} {...key("test")} className="rp-test">
+        <div className="rp-assume"><div className="rp-label">Riskiest assumption</div>{tp.assumption}</div>
+        <div className="rp-cols three">
+          <div>
+            <h2>What we build</h2><Bullets text={tp.experiment} />
+            <h2>Compared against</h2><Bullets text={tp.versus} />
+          </div>
+          <div>
+            <h2>Who</h2><Bullets text={tp.recruit} />
+          </div>
+          <div>
+            <h2>Script</h2><ol>{numberedSteps(tp.script).map((x, i) => <li key={i}>{x}</li>)}</ol>
+          </div>
+        </div>
+        <div className="rp-cols two tight">
+          <div><h2>Pass bar</h2><Bullets text={tp.signal} /></div>
+          <div>
+            <h2>Schedule</h2>
+            <ul className="rp-sched">{steps.map((st, i) => <li key={i}><b>{st.date}</b> {st.what} <span className="muted">({st.owner})</span></li>)}</ul>
+          </div>
+        </div>
+      </Page>
+    ));
+
+  return (
+    <div className="report">
+      <div className="no-print rp-bar">
+        <Link href={`/sprint/${s.id}`}>← Back to sprint</Link>
+        <span className="muted small">{pages.length} pages · A4 landscape</span>
+        <button className="primary" onClick={() => window.print()}>Download PDF</button>
+      </div>
+      {pages.map((p, i) => <div key={p.id} data-page={p.id}>{p.render(i + 1, pages.length)}</div>)}
+    </div>
+  );
+}
