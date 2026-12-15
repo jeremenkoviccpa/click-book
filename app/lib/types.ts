@@ -55,6 +55,8 @@ export interface Note {
   voters?: Record<string, number>;
   /** Why this note was left out, shown on the report next to a dropped approach. */
   dropReason?: string;
+  /** Approaches only: the letter it keeps on every chart once letters are handed out. */
+  letter?: string;
 }
 
 // ---------- Web research ----------
@@ -163,6 +165,10 @@ export interface Board {
   rivalSource?: "claude" | "built-in";
   /** Team mode only. Missing means "write". */
   phase?: BoardPhase;
+  /** When the Decider called a short debate (ms since epoch). */
+  debateAt?: number;
+  /** When the group started rewording the picks together (ms). Capped at 5 minutes. */
+  rewordAt?: number;
 }
 
 export interface Scale {
@@ -192,6 +198,8 @@ export interface Lens {
   positions: Record<string, { x: number; y: number }>;
   /** option note id -> the strength label or research the placement rests on. */
   cites?: Record<string, string>;
+  /** Who placed the approaches on this chart: the team's own expert, the Decider, or a suggestion. */
+  placedBy?: string;
 }
 
 export interface ApproachSummary {
@@ -275,6 +283,54 @@ export interface VerdictSummary {
   pass: string;
 }
 
+// ---------- Test rounds (after the sprint) ----------
+
+/** One person in a test round and what they did. */
+export interface Interview {
+  id: string;
+  /** A label, not a full name: "Ops lead, 40-seat restaurant". */
+  who: string;
+  /** What they did with the prototype, in plain words. */
+  did: string;
+  /** Did they take the ask (sign up, book, pay)? Undefined until known. */
+  committed?: boolean;
+  /** A moment worth remembering: what they said or did unprompted. */
+  reaction?: string;
+}
+
+/** One short round of testing the hypothesis with real customers. */
+export interface TestRound {
+  id: string;
+  n: number;
+  /** Day the customer sessions happen, ISO date. */
+  date: string;
+  /** Which approach this round shows: the top bet, the backup or both. */
+  shows: "bet" | "backup" | "both";
+  /** The biggest risk this round goes after. */
+  risk: string;
+  /** What we put in front of people: a page, a deck, linked mock-ups. */
+  prototype: string;
+  /** What it sits next to: the real alternative or a second version of ours. */
+  versus: string;
+  /** What we ask people to do: sign up, book a demo, pay. */
+  ask: string;
+  interviews: Interview[];
+  /** The six questions, answered from this round's sessions. */
+  scorecard: Record<string, ScoreAnswer>;
+  /** What we change in the hypothesis after this round. */
+  change: string;
+  /** The hypothesis sentence this round tested. */
+  hypothesis: string;
+  done?: boolean;
+}
+
+/** The Decider's go-ahead to test a top bet that is still drafted. */
+export interface GoAhead {
+  by: string;
+  at: string;
+  how: string;
+}
+
 export type HypothesisSlot = "customer" | "problem" | "approach" | "competitors" | "differentiation";
 
 export interface TimerState {
@@ -309,6 +365,12 @@ export interface Sprint {
     standIn?: string;
     /** Where the Decider replies besides the PDF, e.g. a chat tool. */
     replyChannel?: string;
+    /** The two sprint days in plain words, e.g. "Tue 16 and Wed 17 Dec". */
+    dates?: string;
+    /** Who people can reach for anything urgent while the team is offline. */
+    urgentContact?: string;
+    /** Before-the-sprint checklist, by item id. */
+    ready?: Record<string, boolean>;
   };
   /** Team mode roster. Empty in solo mode. */
   participants: Participant[];
@@ -339,6 +401,10 @@ export interface Sprint {
   allowFourthPrinciple?: boolean;
   /** Step numbering version: 2 added Strengths as step 15. */
   stepsVersion?: number;
+  /** A break in progress, so every screen shows it. */
+  breakTimer?: { after: string; minutes: number; startedAt: number };
+  /** Votes on lens criteria (criterion text -> dots). */
+  criteriaVotes?: Record<string, number>;
   /** [x scale id, y scale id] */
   axes: [string | null, string | null];
   summaries: Record<string, ApproachSummary>;
@@ -353,8 +419,16 @@ export interface Sprint {
   decisionNote: string;
   hypothesis: {
     overrides: Partial<Record<HypothesisSlot, string>>;
+    /**
+     * The team's guess before any testing. The real scorecard stays empty at the end of the
+     * sprint and is answered round by round in `tests`.
+     */
     scorecard: Record<string, ScoreAnswer>;
   };
+  /** Test rounds after the sprint, oldest first. */
+  tests?: TestRound[];
+  /** The Decider's go-ahead to start testing a drafted top bet. */
+  testGoAhead?: GoAhead;
   /** Old free-text test plan; kept so earlier saves still show it. */
   loops: string;
   testPlan?: TestPlan;

@@ -73,3 +73,31 @@ export function rankAxisPairs(s: Sprint, limit = 3): Array<{ x: string; y: strin
     }
   return out.sort((p, q) => q.score - p.score).slice(0, limit);
 }
+
+// ---------- Placing approaches by comparison, one axis at a time ----------
+
+type Pos = Record<string, { x: number; y: number }>;
+
+/** Approach ids from most to least on one axis (unplaced ones count as the middle). */
+export function rankOnAxis(ids: string[], positions: Pos, axis: "x" | "y"): string[] {
+  const v = (id: string) => positions[id]?.[axis] ?? 50;
+  return [...ids].sort((a, b) => v(b) - v(a) || ids.indexOf(a) - ids.indexOf(b));
+}
+
+/**
+ * New positions after the team reorders approaches on one axis. The spacing they already chose is
+ * kept and only the order changes, so a swap never invents a bigger gap. When nothing is spread
+ * out yet, the approaches are spaced evenly from high to low. The other axis is left alone.
+ */
+export function applyAxisOrder(order: string[], positions: Pos, axis: "x" | "y"): Pos {
+  const vals = order.map((id) => positions[id]?.[axis] ?? 50).sort((a, b) => b - a);
+  const flat = vals.every((x) => x === vals[0]);
+  const n = order.length;
+  const out: Pos = { ...positions };
+  order.forEach((id, i) => {
+    const value = flat ? Math.round(n > 1 ? 85 - (70 * i) / (n - 1) : 50) : vals[i];
+    const cur = positions[id] ?? { x: 50, y: 50 };
+    out[id] = axis === "x" ? { x: value, y: cur.y } : { x: cur.x, y: value };
+  });
+  return out;
+}

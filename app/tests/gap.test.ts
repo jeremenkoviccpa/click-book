@@ -276,8 +276,8 @@ describe("P1", () => {
     s.allowFourthPrinciple = true;
     expect(principlesGate(s).blocks).toEqual([]);
   });
-  it("custom lenses explain 1 to 3 charts", () => {
-    expect(stepByKey("customLenses")!.explain).toMatch(/one to three charts/);
+  it("custom lenses explain 2 to 4 charts, the book's checklist count", () => {
+    expect(stepByKey("customLenses")!.explain).toMatch(/two to four charts/);
   });
   it("next-step owners can be typed over", () => {
     const s = sprint();
@@ -303,7 +303,7 @@ describe("drafted answers", () => {
   it("says Drafted on page 1 when every open call is drafted", () => {
     const s = sprint();
     s.drafted = Object.fromEntries(["customer", "problem", "advantages", "competitors", "differentiators", "principles", "options", "criteria", "bet"].map((k) => [k, { by: "x", at: "y" }]));
-    expect(overallStatus(s)).toBe("Drafted, Ada to confirm");
+    expect(overallStatus(s)).toBe("9 of 9 calls drafted, Ada to confirm");
   });
   it("keeps the Decider's words in the sentence and offers a drafted rewording separately", () => {
     const s = sprint();

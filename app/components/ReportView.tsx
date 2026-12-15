@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, type ReactNode } from "react";
 import { deciderName, firstSentence, isLocked } from "@/lib/locked";
-import { OPTION_COLORS, OPTION_TAGS, optionLetter, SCORECARD } from "@/lib/method";
+import { OPTION_TAGS, SCORECARD } from "@/lib/method";
+import { ANSWER_TEXT, overallReading, readRound, scoreHistory, scorecardStarted } from "@/lib/rounds";
 import { strengthLabels } from "@/lib/strengths";
 import { assembleHypothesis } from "@/lib/hypothesis";
 import { storyFor } from "@/lib/story";
@@ -13,7 +14,8 @@ import {
   alsoConsidered, approachName, approachRest, basics, overallStatus, ownerFor, pageStatus, betMisses, decidedLine, hypothesisSentence, lead, lensCharts, lensDecided, lensWhat, nextSteps, numberedSteps, plainReasons,
   PAGE_INTROS, pageOneProblems, plainVerdict, scalePicks, winBars, type ReportPageKey,
 } from "@/lib/report";
-import { approaches, competitors, pickedNotes } from "@/lib/sprint";
+import { approachColor, approachLetter, approaches, competitors, pickedNotes } from "@/lib/sprint";
+import { isDrafted } from "@/lib/decider";
 import { importSprint } from "@/lib/storage";
 import { toBullets, verdictLines } from "@/lib/verdict";
 import { diffPoints } from "@/lib/chart";
@@ -68,6 +70,26 @@ function entities(s: Sprint): { ents: StripEntity[]; legend: ReactNode } {
 }
 
 /** One page per exercise, in sprint order, A4 landscape. Page 1 is plain words for anyone. */
+/** The six questions: the guess before testing, then each round. */
+function ScoreHistoryTable({ s }: { s: Sprint }) {
+  const rows = scoreHistory(s);
+  const rounds = s.tests ?? [];
+  return (
+    <table className="rp-scorehist">
+      <thead><tr><th /><th>Guess</th>{rounds.map((r) => <th key={r.id}>Round {r.n}</th>)}</tr></thead>
+      <tbody>
+        {rows.map((row) => (
+          <tr key={row.id}>
+            <td>{row.q}</td>
+            <td className={`guess ${row.guess ?? ""}`}>{row.guess ? ANSWER_TEXT[row.guess] : "–"}</td>
+            {row.rounds.map((a, i) => <td key={i} className={a ?? ""}>{a ? ANSWER_TEXT[a] : "–"}</td>)}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
 export function ReportView({ id }: { id: string }) {
   const { sprint: s, missing, update } = useSprint(id);
   const file = useRef<HTMLInputElement>(null);
@@ -95,7 +117,7 @@ export function ReportView({ id }: { id: string }) {
   if (!s) return <main className="center muted">Loading…</main>;
 
   const opts = approaches(s);
-  const color = (oid: string) => OPTION_COLORS[Math.max(0, opts.findIndex((o) => o.id === oid)) % OPTION_COLORS.length];
+  const color = (oid: string) => approachColor(s, oid);
   const lenses = lensCharts(s);
   const b = basics(s);
   const { voted, axes } = scalePicks(s);
@@ -254,7 +276,7 @@ export function ReportView({ id }: { id: string }) {
             <li key={o.id} className={kept ? "" : "dropped"}>
               <i style={{ background: kept ? color(o.id) : "#c9c0b0" }} />
               <div>
-                <b>{optionLetter(i)} · {approachName(o.text)}</b>
+                <b>{approachLetter(s, o.id)} · {approachName(o.text)}</b>
                 {o.id === s.topBet && <span className="rp-tag bet">Top bet</span>}
                 {o.id === s.backup && <span className="rp-tag backup">Backup</span>}
                 {!kept && <span className="rp-tag">Dropped</span>}
@@ -269,8 +291,8 @@ export function ReportView({ id }: { id: string }) {
 
   // 7b. One page per approach: title, why, storyboard, strengths
   opts.forEach((o) => {
-    // Letters follow the full list of approaches, so a dropped one keeps its gap (A–F, H).
-    const letter = optionLetter(s.boards.options.notes.findIndex((x) => x.id === o.id));
+    // Letters stay with each approach, so a dropped one keeps its gap (A–F, H).
+    const letter = approachLetter(s, o.id);
     const sm = s.summaries[o.id];
     const labels = strengthLabels(s, o.id);
     add(`approach-${letter}`, (n, t) => (
@@ -293,7 +315,7 @@ export function ReportView({ id }: { id: string }) {
     add(`lens-${l.id}`, (n, t) => (
       <Page n={n} total={t} s={s} className="rp-chartpage"
         intro={{ title: `${PAGE_INTROS.lenses.title} ${i + 1} of ${lenses.length}: ${l.name}`, what: i === 0 ? `${PAGE_INTROS.lenses.what} ${lensWhat(l)}` : lensWhat(l) }}
-        decided={lensDecided(s, l)} status={pageStatus(s, "lenses")}>
+        decided={`${lensDecided(s, l)}${l.placedBy ? ` Placed by ${l.placedBy}.` : ""}`} status={pageStatus(s, "lenses")}>
         <ReportQuad xLow={l.x.low} xHigh={l.x.high} yLow={l.y.low} yHigh={l.y.high} height={strengthLine ? 520 : 560}
           points={opts.map((o) => ({ id: o.id, label: approachName(o.text), x: l.positions[o.id]?.x ?? 50, y: l.positions[o.id]?.y ?? 50, color: color(o.id), strong: o.id === s.topBet }))} />
         {strengthLine && (
@@ -342,13 +364,19 @@ export function ReportView({ id }: { id: string }) {
           <p className="rp-note">Short wording drafted for {decider} to confirm. In {decider}’s own words: “{h.sentence}”</p>
         </>
       ) : <blockquote>{h.sentence}</blockquote>}
-      <h2>How sure we are</h2>
-      <div className="rp-score">
-        {SCORECARD.map((q) => {
-          const a = s.hypothesis.scorecard[q.id];
-          return <span key={q.id} className={a ?? "unset"}>{q.q} <b>{a === "not-yet" ? "Not yet" : a === "yes" ? "Yes" : a === "maybe" ? "Maybe" : "?"}</b></span>;
-        })}
-      </div>
+      <h2>Scorecard</h2>
+      {scorecardStarted(s) ? (
+        <ScoreHistoryTable s={s} />
+      ) : (
+        <>
+          <div className="rp-score empty">
+            {SCORECARD.map((q) => <span key={q.id} className="unset">{q.q} <b>☐</b></span>)}
+          </div>
+          <p className="rp-note">Empty on purpose: customers answer these in the test rounds, not us.
+            {Object.keys(s.hypothesis.scorecard).length > 0 && <> Our guess before testing: {SCORECARD.filter((q) => s.hypothesis.scorecard[q.id]).map((q) => `${q.q.replace(/\?$/, "").toLowerCase()} ${ANSWER_TEXT[s.hypothesis.scorecard[q.id]].toLowerCase()}`).join(", ")}.</>}
+          </p>
+        </>
+      )}
     </Page>
   ));
 
@@ -379,15 +407,47 @@ export function ReportView({ id }: { id: string }) {
       </Page>
     ));
 
+  // 12. Test rounds, once there are any
+  const rounds = s.tests ?? [];
+  if (rounds.length)
+    add("rounds", (n, t) => (
+      <Page n={n} total={t} s={s} {...key("rounds")} className="rp-rounds">
+        <div className="rp-cols two">
+          <div>
+            <h2>Scorecard over time</h2>
+            <ScoreHistoryTable s={s} />
+            <p className="rp-note">{overallReading(rounds).text}</p>
+          </div>
+          <div>
+            {rounds.map((r) => {
+              const rd = readRound(r);
+              return (
+                <div key={r.id} className="rp-round">
+                  <h2>Round {r.n} · {r.date}</h2>
+                  <p><b>Risk:</b> {r.risk || "–"}</p>
+                  <p><b>Showed:</b> {r.prototype || "–"}{r.versus ? `, next to ${r.versus}` : ""}</p>
+                  <p><b>Asked:</b> {r.ask || "–"}. {rd.text}</p>
+                  {r.change && <p><b>Changing:</b> {r.change}</p>}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </Page>
+    ));
+
   // Last: what the Decider still has to confirm, when answers were drafted for them.
   const confirm = s.toConfirm?.filter((x) => x.trim()) ?? [];
-  if (confirm.length || hy.proposed)
+  // Testing a drafted top bet with customers needs the Decider's go-ahead first.
+  const needsGoAhead = !!tp && isDrafted(s, "bet") && !s.testGoAhead;
+  if (confirm.length || hy.proposed || needsGoAhead)
     add("confirm", (n, t) => (
       <Page n={n} total={t} s={s} className="rp-confirm"
         intro={{ title: `What ${decider} needs to confirm`, what: `These answers were drafted for ${decider}. Nothing here counts as decided until ${decider} confirms it.` }}>
         <ol className="rp-confirm-list">
           {confirm.map((c, i) => <li key={i}>{c}</li>)}
           {hy.proposed && <li>The short wording of the customer and problem in the hypothesis, which shortens {decider}’s own words.</li>}
+          {needsGoAhead && <li>Go-ahead to test the top bet with customers. Round 1 doesn’t start until {decider} says go.</li>}
         </ol>
         <p className="rp-note">To reply: tick on the PDF and send a photo{s.setup.replyChannel ? `, reply in ${s.setup.replyChannel}` : ""}, or book a 45-minute call.</p>
       </Page>

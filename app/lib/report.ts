@@ -287,7 +287,8 @@ export type ReportPageKey =
   | "wins"
   | "decide"
   | "hypothesis"
-  | "test";
+  | "test"
+  | "rounds";
 
 export interface PageIntro {
   title: string;
@@ -305,8 +306,9 @@ export const PAGE_INTROS: Record<ReportPageKey, PageIntro> = {
   lenses: { title: "Magic Lenses", what: "We placed every approach on charts that each look from one angle. Top right is good on both counts." },
   wins: { title: "Magic Lenses: who keeps winning", what: "How many charts put each approach in the top right." },
   decide: { title: "Decide", what: "We looked for the approach that keeps winning, then picked one to bet on and one to fall back on." },
-  hypothesis: { title: "Founding Hypothesis", what: "Everything we decided, in one sentence we can prove wrong." },
-  test: { title: "First test", what: "The smallest, fastest test of the part we are least sure about." },
+  hypothesis: { title: "Founding Hypothesis", what: "Everything we decided, in one sentence we can prove wrong. Customers fill in the scorecard, not us." },
+  test: { title: "First test", what: "Round 1: the smallest, fastest test of the part we are least sure about." },
+  rounds: { title: "Test rounds", what: "What customers did in each round, and the scorecard they filled in for us." },
 };
 
 const right = (sc?: Scale) => sc?.right ?? "";
@@ -334,11 +336,13 @@ export interface LensChart {
   positions: Lens["positions"];
   custom: boolean;
   day1: boolean;
+  /** Who placed the approaches on this chart. */
+  placedBy?: string;
 }
 
 /** Every lens in sprint order, with the day 1 chart last (it counts as a lens). */
 export function lensCharts(s: Sprint): LensChart[] {
-  const out: LensChart[] = s.lenses.map((l) => ({ id: l.id, name: l.name, rival: l.rival, x: l.x, y: l.y, positions: l.positions, custom: !l.builtin, day1: false }));
+  const out: LensChart[] = s.lenses.map((l) => ({ id: l.id, name: l.name, rival: l.rival, x: l.x, y: l.y, positions: l.positions, custom: !l.builtin, day1: false, placedBy: l.placedBy?.trim() || undefined }));
   const x = scaleById(s, s.axes[0]);
   const y = scaleById(s, s.axes[1]);
   if (x && y && Object.keys(s.diffLensPositions).length)
@@ -431,15 +435,27 @@ export function decidedLine(s: Sprint, key: ReportPageKey): string {
       return `Top bet: ${bet}.${backup ? ` Backup: ${backup}.` : ""}`;
     }
     case "hypothesis": {
+      const rounds = s.tests ?? [];
+      if (rounds.some((r) => Object.keys(r.scorecard).length)) {
+        const last = [...rounds].reverse().find((r) => Object.keys(r.scorecard).length)!;
+        const click = last.scorecard.click;
+        return `After round ${last.n}: ${click === "yes" ? "it clicks" : click === "maybe" ? "it may click" : "it doesn't click yet"}.`;
+      }
       const card = s.hypothesis.scorecard;
       const unsure = SCORECARD.filter((q) => card[q.id] === "not-yet").map((q) => q.q.replace(/\?$/, "").toLowerCase());
-      return unsure.length ? `Least sure about: ${listJoin(unsure)}. That is what the first test checks.` : "No part marked as unproven.";
+      return unsure.length
+        ? `Untested. Our guess: least sure about ${listJoin(unsure)}, so that is what round 1 checks.`
+        : "Untested. Customers answer the scorecard in the test rounds.";
     }
     case "test": {
       const tp = s.testPlan;
       if (!tp) return "No test planned yet.";
       const pass = plainLines(s).find((l) => l.key === "pass")?.text || outcome(tp.signal, "pass") || firstSentence(tp.signal);
       return `It passes if ${lowerStart(pass)}`;
+    }
+    case "rounds": {
+      const rounds = s.tests ?? [];
+      return rounds.length ? `${rounds.length} round${rounds.length === 1 ? "" : "s"} so far.` : "No rounds yet.";
     }
   }
 }
@@ -515,6 +531,7 @@ export const PAGE_DECISIONS: Partial<Record<ReportPageKey, DecisionKey[]>> = {
   decide: ["bet"],
   hypothesis: ["customer", "problem", "options", "bet", "differentiators"],
   test: ["bet"],
+  rounds: ["bet"],
 };
 
 /** "Decided by Nick" only where the real Decider made every call behind the page. */
@@ -523,15 +540,21 @@ export function pageStatus(s: Sprint, key: ReportPageKey) {
   return keys ? statusLine(s, keys) : undefined;
 }
 
-/** Page 1's line: who decided, or how much is still waiting for them. */
+/** Page 1's line: how many calls the Decider made, how many are drafted for them, how many are open. */
 export function overallStatus(s: Sprint): string {
   const name = deciderName(s);
   const all = DECISIONS.map((d) => d.key);
-  const state = decisionState(s, all);
-  if (state !== "proposed") return stateText(s, state);
+  const n = all.length;
   const done = all.filter((k) => decisionState(s, [k]) === "decided").length;
-  if (done === 0) return stateText(s, "proposed");
-  return `${done} of ${all.length} calls decided by ${name}; the rest proposed, waiting for ${name}`;
+  const drafted = all.filter((k) => decisionState(s, [k]) === "drafted").length;
+  const open = n - done - drafted;
+  if (done === n) return stateText(s, "decided");
+  if (!done && !drafted) return stateText(s, "proposed");
+  const parts: string[] = [];
+  if (done) parts.push(`${done} of ${n} calls decided by ${name}`);
+  if (drafted) parts.push(`${drafted}${done ? "" : ` of ${n}`} ${done ? "" : "calls "}drafted, ${name} to confirm`);
+  if (open) parts.push(`${open} proposed, waiting for ${name}`);
+  return parts.join("; ");
 }
 
 /** Owner for a next step: what was typed in the report, else the role-based default. */

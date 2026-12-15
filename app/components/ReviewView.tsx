@@ -10,10 +10,10 @@ import { useRouter } from "next/navigation";
 import { useRef, useState, type ReactNode } from "react";
 import { applyDeciderPicks, checkPicks, decisionPoints, isPicksFile, picksFile, type DecisionPoint } from "@/lib/decider";
 import { deciderName, firstSentence } from "@/lib/locked";
-import { OPTION_COLORS, OPTION_TAGS, optionLetter } from "@/lib/method";
+import { OPTION_TAGS } from "@/lib/method";
 import { approachBody, approachTitle, storyFor } from "@/lib/story";
 import { strengthLabels } from "@/lib/strengths";
-import { approaches } from "@/lib/sprint";
+import { approachColor, approachLetter, approaches } from "@/lib/sprint";
 import { importSprint } from "@/lib/storage";
 import type { DecisionKey, DeciderPick, Sprint } from "@/lib/types";
 import { Storyboard } from "./Storyboard";
@@ -64,12 +64,12 @@ function Point({ s, p, draft, set }: { s: Sprint; p: DecisionPoint; draft?: Deci
         {p.proposals.map((o) => {
           const on = ids.includes(o.id);
           const optIndex = p.key === "options" || p.key === "bet" ? approaches(s).findIndex((x) => x.id === o.id) : -1;
-          const letter = p.key === "options" ? optionLetter(s.boards.options.notes.findIndex((x) => x.id === o.id)) : undefined;
+          const letter = p.key === "options" ? approachLetter(s, o.id) : undefined;
           return (
             <li key={o.id} className={on ? "on" : ""}>
               <button className="rv-box" disabled={locked} onClick={() => toggle(o.id)} aria-pressed={on} aria-label={`Pick ${o.text}`}>{on ? "✓" : ""}</button>
               <div>
-                {letter && <span className="badge" style={{ background: OPTION_COLORS[s.boards.options.notes.findIndex((x) => x.id === o.id) % OPTION_COLORS.length] }}>{letter}</span>}
+                {letter && <span className="badge" style={{ background: approachColor(s, o.id) }}>{letter}</span>}
                 <span className="rv-text">{p.key === "options" ? <><b>{approachTitle(o.text)}</b>{approachBody(o.text) !== o.text && <span className="muted">: {approachBody(o.text)}</span>}</> : o.text}</span>
                 {o.detail && <span className="muted small"> {o.detail}</span>}
                 <span className="rv-meta">
@@ -193,7 +193,7 @@ export function ReviewView({ id }: { id: string }) {
     const sm = s.summaries[o.id];
     const labels = strengthLabels(s, o.id);
     pages.push((n, t) => (
-      <Sheet key={`opt-${o.id}`} n={n} total={t} s={s} title={`Approach ${optionLetter(i)}: ${approachTitle(o.text)}`} ask={upperFirst(approachBody(o.text))}>
+      <Sheet key={`opt-${o.id}`} n={n} total={t} s={s} title={`Approach ${approachLetter(s, o.id)}: ${approachTitle(o.text)}`} ask={upperFirst(approachBody(o.text))}>
         <div className="rv-onepager">
           <p className="rv-why"><span className="rp-label">Why it could work</span>{sm?.why ? firstSentence(sm.why) : "No one-line why yet."}</p>
           <Storyboard panels={storyFor(s, o.id)} doodle={sm?.doodle} height={300} />

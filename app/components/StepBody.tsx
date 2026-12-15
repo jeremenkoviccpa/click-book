@@ -1,24 +1,27 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
-import { chartFlags, diffPoints, rankAxisPairs } from "@/lib/chart";
+import { useEffect, useState } from "react";
+import { applyAxisOrder, chartFlags, diffPoints, rankAxisPairs, rankOnAxis } from "@/lib/chart";
 import { builtInResponse, localPushback, type CoachResponse, type ScaleIdea } from "@/lib/coach";
 import { assembleHypothesis, SENTENCE_MAX_WORDS, SLOT_LABELS, SLOT_MAX_WORDS, SLOT_SOURCE_STEP } from "@/lib/hypothesis";
 import { deciderName, isLocked, lockedText } from "@/lib/locked";
 import { builtInPlain, plainLines, plainProblems, sprintTerms, summaryDigest } from "@/lib/summary";
 import { builtInVerdict, VERDICT_MAX_WORDS, verdictDigest, verdictLines, verdictWordCount, type VerdictKey } from "@/lib/verdict";
-import { ADVANTAGE_TAGS, COMPETITOR_TAGS, OPTION_COLORS, OPTION_TAGS, optionLetter, PRINCIPLE_TAGS, SCORECARD } from "@/lib/method";
+import { ADVANTAGE_TAGS, COMPETITOR_TAGS, OPTION_TAGS, PRINCIPLE_TAGS, SCORECARD } from "@/lib/method";
 import { isDecided } from "@/lib/decider";
-import { optionSpread } from "@/lib/gates";
+import { CUSTOM_LENS_MAX, optionSpread } from "@/lib/gates";
 import { MAX_STRENGTHS, strengthLabels, suggestPlacement, suggestStrengths, uncitedPlacements } from "@/lib/strengths";
 import { approachTitle, builtInStory, checkWhy, STORY_PANELS, storyFor } from "@/lib/story";
 import { Storyboard } from "./Storyboard";
-import { advantage, approaches, competitors, decisionsDigest, firstPick, gorilla, lensWins, noteText, pickedNotes, scaleById, uid } from "@/lib/sprint";
+import { advantage, approachColor, approachLetter, approaches, assignLetters, competitors, decisionsDigest, firstPick, gorilla, lensWins, noteText, pickedNotes, scaleById, uid } from "@/lib/sprint";
 import { liveSteps, suggestedMinutes, type StepDef } from "@/lib/steps";
+import { clock, dayPlan, dayTotals, DAY_END } from "@/lib/schedule";
+import { offlineMessage, READY_ITEMS, readyCount } from "@/lib/prep";
 import { assignRole, canDecide, isTeam, MAX_TEAM, myScaleVotes, myScore, ROLE_LABEL, scaleVoteCounts, scorers, setScore, syncSetupNames, toggleScaleVote } from "@/lib/team";
 import type { HypothesisSlot, Lens, Role, Scale, Sprint } from "@/lib/types";
 import { NoteBoard } from "./NoteBoard";
+import { TestRounds } from "./TestRounds";
 import { ApproachResearch, CompetitionResearch } from "./Research";
 import { builtInTestPlan, TEST_PLAN_FIELDS, testPlanText, weakestParts } from "@/lib/testplan";
 import { researchDigest } from "@/lib/research";
@@ -105,9 +108,68 @@ function Setup({ sprint, update }: P) {
         ))}
       </fieldset>
       <p className="muted">
-        Suggested live time for this format: about {Math.round(total / 6) / 10} hours across {liveSteps(s.format).length} steps. Every timer can be stretched, cut or ignored, and any step can be skipped and revisited.
+        Suggested working time for this format: about {Math.round(total / 6) / 10} hours across {liveSteps(s.format).length} steps, plus breaks. Every timer can be stretched, cut or ignored, and any step can be skipped and revisited.
       </p>
+      <DayPlanTable sprint={sprint} />
+      <BeforeTheSprint sprint={sprint} update={update} />
     </div>
+  );
+}
+
+/** The days as a timetable, with breaks, so the team can block the right hours. */
+function DayPlanTable({ sprint }: { sprint: Sprint }) {
+  const days = dayPlan(sprint.setup.format);
+  return (
+    <fieldset>
+      <legend>The schedule</legend>
+      <div className="dayplan">
+        {days.map((d) => {
+          const tot = dayTotals(d);
+          return (
+            <div key={d.day} className="dayplan-day">
+              <h4>{days.length > 1 ? `Day ${d.day}` : "The day"} <span className="muted small">{clock(d.start)} to {clock(d.end)} · {Math.round(tot.work / 6) / 10} h of work, {tot.breaks} min of breaks</span></h4>
+              <table>
+                <tbody>
+                  {d.items.map((it, i) => it.kind === "step" ? (
+                    <tr key={i}><td className="when">{clock(it.start)}</td><td>{it.step.title}</td><td className="muted small">{it.step.minutes ? `${it.step.minutes} min` : "fill in"}</td></tr>
+                  ) : (
+                    <tr key={i} className="brk"><td className="when">{clock(it.start)}</td><td>{it.brk.label}</td><td className="muted small">{it.end - it.start} min</td></tr>
+                  ))}
+                </tbody>
+              </table>
+              {d.end > DAY_END && <div className="flag warn">! This runs past 16:00. Cut talk where it isn't helping, or split it over two days.</div>}
+            </div>
+          );
+        })}
+      </div>
+      <p className="muted small">Times are a guide. Each day aims to finish by 15:30 so there's room to run over; take a break every 60 to 90 minutes.</p>
+    </fieldset>
+  );
+}
+
+/** What has to be true before Day 1, and the offline note everyone sends. */
+function BeforeTheSprint({ sprint, update }: { sprint: Sprint; update: Update }) {
+  const s = sprint.setup;
+  const msg = offlineMessage(sprint);
+  return (
+    <fieldset>
+      <legend>Before the sprint ({readyCount(sprint)}/{READY_ITEMS.length})</legend>
+      {READY_ITEMS.map((r) => (
+        <label key={r.id} className="check ready">
+          <input type="checkbox" checked={!!s.ready?.[r.id]} onChange={(e) => update((d) => { d.setup.ready = { ...(d.setup.ready ?? {}), [r.id]: e.target.checked }; })} />
+          <span><strong>{r.label}</strong> <span className="muted small">{r.why}</span></span>
+        </label>
+      ))}
+      <div className="row">
+        <label className="small">Sprint days<input value={s.dates ?? ""} placeholder="e.g. Tue 16 and Wed 17 Dec" onChange={(e) => update((d) => { d.setup.dates = e.target.value; })} /></label>
+        <label className="small">For anything urgent, contact<input value={s.urgentContact ?? ""} placeholder="Name and how to reach them" onChange={(e) => update((d) => { d.setup.urgentContact = e.target.value; })} /></label>
+      </div>
+      <div className="card offline">
+        <div className="muted small">Offline note: send it to everyone you work with, and use it as your out-of-office</div>
+        <p>{msg}</p>
+        <button onClick={() => navigator.clipboard?.writeText(msg)}>Copy note</button>
+      </div>
+    </fieldset>
   );
 }
 
@@ -205,7 +267,7 @@ function Board({ step, sprint, update }: P & { step: StepDef }) {
     case "principles":
       return (
         <>
-          <NoteBoard board="principles" sprint={sprint} update={update} tags={PRINCIPLE_TAGS} pick={{ mode: "many", min: 2, max: 4 }} maxPicks={sprint.allowFourthPrinciple ? 4 : 3} placeholder="Advice for a new hire: 'When X, we choose Y'" />
+          <NoteBoard board="principles" sprint={sprint} update={update} tags={PRINCIPLE_TAGS} pick={{ mode: "many", min: 2, max: 4 }} maxPicks={sprint.allowFourthPrinciple ? 4 : 3} reword placeholder="Advice for a new hire: 'When X, we choose Y'" />
           <label className="muted small check">
             <input type="checkbox" checked={!!sprint.allowFourthPrinciple} onChange={(e) => update((d) => { d.allowFourthPrinciple = e.target.checked; })} />
             The Decider allows a fourth principle
@@ -500,8 +562,8 @@ function Summaries({ sprint, update, go }: P) {
           r.readAsDataURL(f);
         };
         return (
-          <div key={o.id} className="card summary" style={{ borderTopColor: OPTION_COLORS[i % OPTION_COLORS.length] }}>
-            <div className="opt-title"><span className="badge" style={{ background: OPTION_COLORS[i % OPTION_COLORS.length] }}>{optionLetter(i)}</span>
+          <div key={o.id} className="card summary" style={{ borderTopColor: approachColor(sprint, o.id) }}>
+            <div className="opt-title"><span className="badge" style={{ background: approachColor(sprint, o.id) }}>{approachLetter(sprint, o.id)}</span>
               <input value={o.text} onChange={(e) => update((d) => { const n = d.boards.options.notes.find((x) => x.id === o.id); if (n) n.text = e.target.value; })} aria-label="Approach title" />
             </div>
             <label>Why it's a good idea (one sentence: the problem and one differentiator)
@@ -538,6 +600,11 @@ function Strengths({ sprint, update, go }: P) {
   const decider = canDecide(sprint, me);
   const opts = approaches(sprint);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
+  // Part 1: letters and colours. Hand them out once; they stay with each approach from here on.
+  const unlettered = opts.some((o) => !o.letter);
+  useEffect(() => {
+    if (unlettered && decider) update((d) => { assignLetters(d); });
+  }, [unlettered, decider, update]);
   if (!opts.length) return <Missing what="The list of approaches" step={13} go={go} />;
   const add = (id: string, text: string) =>
     update((d) => {
@@ -549,14 +616,18 @@ function Strengths({ sprint, update, go }: P) {
     update((d) => { const x = d.strengths?.[id]?.find((z) => z.id === sid); if (x) f(x); });
   return (
     <div className="summaries">
+      <div className="letters">
+        <span className="muted small">Letters and colours, fixed for every chart from here on:</span>
+        {opts.map((o) => <span key={o.id} className="chip"><span className="badge" style={{ background: approachColor(sprint, o.id) }}>{approachLetter(sprint, o.id)}</span>{approachTitle(o.text)}</span>)}
+      </div>
       <p className="muted small">Each approach gets 1 to {MAX_STRENGTHS} short positive labels. Vote on them; the Decider can keep the best ones. Kept labels (or the top-voted) show on every lens card.</p>
       {opts.map((o, i) => {
         const list = sprint.strengths?.[o.id] ?? [];
         const shown = strengthLabels(sprint, o.id);
         const kept = list.filter((x) => x.picked).length;
         return (
-          <div key={o.id} className="card summary" style={{ borderTopColor: OPTION_COLORS[i % OPTION_COLORS.length] }}>
-            <div className="opt-title"><span className="badge" style={{ background: OPTION_COLORS[i % OPTION_COLORS.length] }}>{optionLetter(i)}</span><strong>{approachTitle(o.text)}</strong></div>
+          <div key={o.id} className="card summary" style={{ borderTopColor: approachColor(sprint, o.id) }}>
+            <div className="opt-title"><span className="badge" style={{ background: approachColor(sprint, o.id) }}>{approachLetter(sprint, o.id)}</span><strong>{approachTitle(o.text)}</strong></div>
             <div className="strengths">
               {list.map((x) => (
                 <span key={x.id} className={`chip strength ${shown.includes(x.text) ? "on" : ""}`}>
@@ -587,7 +658,7 @@ function optionPoints(sprint: Sprint, positions: Record<string, { x: number; y: 
   const opts = approaches(sprint);
   return opts.map((o, i) => {
     const p = positions[o.id] ?? { x: 15 + (opts.length > 1 ? (i * 70) / (opts.length - 1) : 35), y: 50 };
-    return { id: o.id, label: o.text, x: p.x, y: p.y, color: OPTION_COLORS[i % OPTION_COLORS.length], mark: optionLetter(i) };
+    return { id: o.id, label: o.text, x: p.x, y: p.y, color: approachColor(sprint, o.id), mark: approachLetter(sprint, o.id) };
   });
 }
 
@@ -622,9 +693,14 @@ function LensEditor({ sprint, update, lens, editable = true }: { sprint: Sprint;
         {!lens.builtin && <button className="mini" onClick={() => update((d) => { d.lenses = d.lenses.filter((z) => z.id !== lens.id); })}>×</button>}
       </div>
       <Quad xLow={lens.x.low} xHigh={lens.x.high} yLow={lens.y.low} yHigh={lens.y.high} points={pts} onMove={move} size={340} />
+      <label className="placed-by small">Placed by
+        <input value={lens.placedBy ?? ""} placeholder={lens.rival ? `Whoever knows this best (the team's ${lens.rival.toLowerCase()}, or the Decider)` : "Whoever knows this best"}
+          onChange={(e) => update((d) => { const l = d.lenses.find((z) => z.id === lens.id); if (l) l.placedBy = e.target.value; })} />
+      </label>
+      <CompareAxes sprint={sprint} lens={lens} onOrder={(positions) => update((d) => { const l = d.lenses.find((z) => z.id === lens.id); if (l) l.positions = positions; })} />
       <div className="row small">
         <button className="mini" onClick={placeAll} title="Move each dot by the strength labels and research behind it">Place from strengths</button>
-        {uncited.length > 0 && <span className="flag warn">! {uncited.map((o) => optionLetter(approaches(sprint).findIndex((z) => z.id === o.id))).join(", ")}: say which strength or research backs the placement.</span>}
+        {uncited.length > 0 && <span className="flag warn">! {uncited.map((o) => approachLetter(sprint, o.id)).join(", ")}: say which strength or research backs the placement.</span>}
       </div>
       <details>
         <summary>Why each dot sits where it does</summary>
@@ -655,11 +731,60 @@ function LensEditor({ sprint, update, lens, editable = true }: { sprint: Sprint;
   );
 }
 
+/**
+ * Place approaches one axis at a time by comparing them: "is B faster to build than A?". The
+ * list shows the current order; moving a letter up or down swaps it with its neighbour and keeps
+ * the spacing the team already chose.
+ */
+function CompareAxes({ sprint, lens, onOrder }: { sprint: Sprint; lens: Pick<Lens, "x" | "y" | "positions">; onOrder: (p: Lens["positions"]) => void }) {
+  const [axis, setAxis] = useState<"x" | "y" | null>(null);
+  const ids = approaches(sprint).map((o) => o.id);
+  if (ids.length < 2) return null;
+  if (!axis)
+    return (
+      <div className="row small compare-start">
+        <span className="muted">Place by comparing:</span>
+        <button className="mini" onClick={() => setAxis("x")}>{lens.x.high} ↔ {lens.x.low}</button>
+        <button className="mini" onClick={() => setAxis("y")}>{lens.y.high} ↔ {lens.y.low}</button>
+      </div>
+    );
+  const ax = lens[axis];
+  const order = rankOnAxis(ids, lens.positions, axis);
+  const move = (i: number, dir: -1 | 1) => {
+    const j = i + dir;
+    if (j < 0 || j >= order.length) return;
+    const next = [...order];
+    [next[i], next[j]] = [next[j], next[i]];
+    onOrder(applyAxisOrder(next, lens.positions, axis));
+  };
+  const name = (id: string) => approachTitle(approaches(sprint).find((o) => o.id === id)?.text ?? "");
+  return (
+    <div className="compare card">
+      <div className="small"><strong>One axis at a time: {ax.high}</strong> <span className="muted">Most at the top. Is each one more “{ax.high.toLowerCase()}” than the one below it? If not, swap them.</span></div>
+      <ol className="compare-list">
+        {order.map((id, i) => (
+          <li key={id}>
+            <span className="badge" style={{ background: approachColor(sprint, id) }}>{approachLetter(sprint, id)}</span>
+            <span className="t">{name(id)}</span>
+            <button className="mini" disabled={i === 0} onClick={() => move(i, -1)} aria-label={`Move ${approachLetter(sprint, id)} up`}>▲</button>
+            <button className="mini" disabled={i === order.length - 1} onClick={() => move(i, 1)} aria-label={`Move ${approachLetter(sprint, id)} down`}>▼</button>
+          </li>
+        ))}
+      </ol>
+      <div className="row small">
+        <span className="muted">{ax.low} at the bottom.</span>
+        {axis === "x" ? <button className="mini" onClick={() => setAxis("y")}>Next axis: {lens.y.high} →</button> : <button className="mini" onClick={() => setAxis("x")}>← {lens.x.high}</button>}
+        <button className="mini" onClick={() => setAxis(null)}>Done comparing</button>
+      </div>
+    </div>
+  );
+}
+
 function OptionLegend({ sprint }: { sprint: Sprint }) {
   return (
     <div className="legend">
       {approaches(sprint).map((o, i) => (
-        <span key={o.id} className="chip"><span className="badge" style={{ background: OPTION_COLORS[i % OPTION_COLORS.length] }}>{optionLetter(i)}</span>{o.text}
+        <span key={o.id} className="chip"><span className="badge" style={{ background: approachColor(sprint, o.id) }}>{approachLetter(sprint, o.id)}</span>{o.text}
           {strengthLabels(sprint, o.id).map((l) => <span key={l} className="tag strength">{l}</span>)}
         </span>
       ))}
@@ -689,46 +814,74 @@ function CustomLenses({ sprint, update, go }: P) {
   const picked = sprint.pickedCriteria;
   const criteriaLocked = isDecided(sprint, "criteria");
   const customCount = sprint.lenses.filter((l) => !l.builtin).length;
-  const addLens = () =>
-    update((d) => {
-      const [a, b] = d.pickedCriteria;
-      d.lenses.push({
-        id: uid("lens"),
-        name: a && b ? `${a} × ${b}` : "Custom lens",
-        builtin: false,
-        x: { low: "Weak", high: a || "Strong" },
-        y: { low: "Weak", high: b || "Strong" },
-        positions: {},
-      });
-    });
+  const votes = sprint.criteriaVotes ?? {};
+  // The strengths labels are the first candidates: the book's criteria are those same stickies.
+  const fromStrengths = [...new Set(approaches(sprint).flatMap((o) => strengthLabels(sprint, o.id)))].filter((l) => !sprint.criteria.includes(l));
+  const addCriterion = (text: string) => update((d) => { if (text.trim() && !d.criteria.includes(text.trim())) d.criteria.push(text.trim()); });
+  const lensFrom = (a?: string, b?: string): Lens => ({
+    id: uid("lens"),
+    name: a && b ? `${a} × ${b}` : "Custom lens",
+    builtin: false,
+    x: { low: "Weak on this", high: a || "Strong" },
+    y: { low: "Weak on this", high: b || "Strong" },
+    positions: {},
+  });
+  const togglePick = (cr: string) => update((d) => {
+    if (d.pickedCriteria.includes(cr)) d.pickedCriteria = d.pickedCriteria.filter((z) => z !== cr);
+    else if (d.pickedCriteria.length < 2) d.pickedCriteria.push(cr);
+    // The Decider's two criteria become the axes of the first custom chart.
+    if (d.pickedCriteria.length === 2 && !d.lenses.some((l) => !l.builtin)) d.lenses.push(lensFrom(d.pickedCriteria[0], d.pickedCriteria[1]));
+  });
+  const ranked = [...sprint.criteria].sort((a, b) => (votes[b] ?? 0) - (votes[a] ?? 0));
   const x = scaleById(sprint, sprint.axes[0]);
   const y = scaleById(sprint, sprint.axes[1]);
   return (
     <>
-      <h3>1 · Criteria: what has to be true for this to click?</h3>
+      <h3>1 · Review the labels, vote, Decider picks two <span className="muted small">5 min</span></h3>
+      <p className="muted small">What has to be true for this to click? Start from the strengths labels, add the scary risks, then give your dots quietly to the ones that matter most.</p>
+      {fromStrengths.length > 0 && (
+        <div className="scale-chips">
+          <span className="muted small">From the strengths:</span>
+          {fromStrengths.map((l) => <button key={l} className="chip-btn" onClick={() => addCriterion(l)}>+ {l}</button>)}
+        </div>
+      )}
       <div className="composer">
-        <input value={c} onChange={(e) => setC(e.target.value)} placeholder="e.g. Works in a brand-new city on day one" onKeyDown={(e) => { if (e.key === "Enter" && c.trim()) { update((d) => { d.criteria.push(c.trim()); }); setC(""); } }} aria-label="New criterion" />
-        <button onClick={() => { if (c.trim()) { update((d) => { d.criteria.push(c.trim()); }); setC(""); } }}>Add criterion</button>
+        <input value={c} onChange={(e) => setC(e.target.value)} placeholder="e.g. Works in a brand-new city on day one" onKeyDown={(e) => { if (e.key === "Enter") { addCriterion(c); setC(""); } }} aria-label="New criterion" />
+        <button onClick={() => { addCriterion(c); setC(""); }}>Add criterion</button>
       </div>
       <div className="scale-chips">
-        {sprint.criteria.map((cr) => (
-          <button key={cr} disabled={!decider || criteriaLocked} className={`chip-btn ${picked.includes(cr) ? "on" : ""}`} onClick={() => update((d) => {
-            if (d.pickedCriteria.includes(cr)) d.pickedCriteria = d.pickedCriteria.filter((z) => z !== cr);
-            else if (d.pickedCriteria.length < 2) d.pickedCriteria.push(cr);
-          })}>{picked.includes(cr) ? "✓ " : ""}{cr}</button>
+        {ranked.map((cr) => (
+          <span key={cr} className={`chip strength ${picked.includes(cr) ? "on" : ""}`}>
+            {cr}
+            <span className="dots">{"●".repeat(votes[cr] ?? 0)}</span>
+            <button className="mini" onClick={() => update((d) => { d.criteriaVotes = { ...(d.criteriaVotes ?? {}), [cr]: (d.criteriaVotes?.[cr] ?? 0) + 1 }; })} title="Add a vote">+●</button>
+            {(votes[cr] ?? 0) > 0 && <button className="mini" onClick={() => update((d) => { d.criteriaVotes = { ...(d.criteriaVotes ?? {}), [cr]: Math.max(0, (d.criteriaVotes?.[cr] ?? 0) - 1) }; })} title="Remove a vote">−</button>}
+            {decider && !criteriaLocked && <button className={`mini pick ${picked.includes(cr) ? "on" : ""}`} disabled={!picked.includes(cr) && picked.length >= 2} onClick={() => togglePick(cr)}>{picked.includes(cr) ? "✓ Picked" : "Pick"}</button>}
+          </span>
         ))}
       </div>
-      <p className="muted small">{criteriaLocked ? `Picked by ${deciderName(sprint)} · locked.` : `Decider: pick the two criteria that matter most (${picked.length}/2),`} then build one to three charts from them. The Day 1 chart below counts as one more lens.</p>
-      <button className="primary" onClick={addLens} disabled={customCount >= 3}>+ Add custom lens{picked.length === 2 ? " from picked criteria" : ""}{customCount >= 3 ? " (3 is the most)" : ""}</button>
+      <p className="muted small">{criteriaLocked ? `Picked by ${deciderName(sprint)} · locked.` : `Decider: pick the two that matter most (${picked.length}/2). Votes are advice; the Decider can pick any.`} The two picks become the axes of your first chart.</p>
+
+      <h3>2 · Build your own charts <span className="muted small">30 min · {customCount} of 2 to {CUSTOM_LENS_MAX}</span></h3>
+      <p className="muted small">Place the approaches, adjust the axes until the chart feels right, then name it. Repeat with another risk or criterion.</p>
+      <button className="primary" onClick={() => update((d) => { d.lenses.push(customCount === 0 ? lensFrom(d.pickedCriteria[0], d.pickedCriteria[1]) : lensFrom()); })} disabled={customCount >= CUSTOM_LENS_MAX}>
+        + Add a chart{customCount === 0 && picked.length === 2 ? " from the two picks" : ""}{customCount >= CUSTOM_LENS_MAX ? ` (${CUSTOM_LENS_MAX} is the most)` : ""}
+      </button>
       <OptionLegend sprint={sprint} />
       <div className="lens-grid">
         {sprint.lenses.filter((l) => !l.builtin).map((l) => <LensEditor key={l.id} sprint={sprint} update={update} lens={l} />)}
-        {x && y && (
+      </div>
+
+      <h3>3 · Try the Day 1 chart <span className="muted small">10 min</span></h3>
+      {x && y ? (
+        <div className="lens-grid">
           <div className="lens card">
             <div className="lens-head"><strong>Day 1 lens: {x.right} × {y.right}</strong><span className="muted small">Your differentiation 2x2</span></div>
             <Quad xLow={x.left} xHigh={x.right} yLow={y.left} yHigh={y.right} size={340}
               points={optionPoints(sprint, sprint.diffLensPositions)}
               onMove={(id, vx, vy) => update((d) => { d.diffLensPositions[id] = { x: vx, y: vy }; })} />
+            <CompareAxes sprint={sprint} lens={{ x: { low: x.left, high: x.right }, y: { low: y.left, high: y.right }, positions: sprint.diffLensPositions }}
+              onOrder={(positions) => update((d) => { d.diffLensPositions = positions; })} />
             <details>
               <summary>Fine-tune with sliders</summary>
               {optionPoints(sprint, sprint.diffLensPositions).map((p) => (
@@ -740,8 +893,8 @@ function CustomLenses({ sprint, update, go }: P) {
               ))}
             </details>
           </div>
-        )}
-      </div>
+        </div>
+      ) : <Missing what="The Day 1 chart" step={10} go={go} />}
     </>
   );
 }
@@ -769,10 +922,9 @@ function Decide({ sprint, update, go }: P) {
       <table className="wins">
         <tbody>
           {ranked.map((o) => {
-            const i = opts.findIndex((z) => z.id === o.id);
             return (
               <tr key={o.id}>
-                <td><span className="badge" style={{ background: OPTION_COLORS[i % OPTION_COLORS.length] }}>{optionLetter(i)}</span> {o.text}</td>
+                <td><span className="badge" style={{ background: approachColor(sprint, o.id) }}>{approachLetter(sprint, o.id)}</span> {o.text}</td>
                 <td><div className="bar"><span style={{ width: `${(wins[o.id] / total) * 100}%` }} /></div></td>
                 <td>top-right on {wins[o.id]} of {total} lenses</td>
               </tr>
@@ -845,8 +997,13 @@ function Hypothesis({ sprint, update, go }: P) {
           <div key={k} className="flag warn">! The {SLOT_LABELS[k]} was set by {deciderName(sprint)}. This edit changes its meaning, not just its grammar, so the sentence keeps the Decider's words.</div>
         ))}
       </div>
-      <h3>Scorecard: how sure are you?</h3>
+      <h3>Scorecard</h3>
+      <p className="muted small">
+        The real scorecard stays empty when the sprint ends: only customers can answer it, round by round, in the next step.
+        For now, mark your <strong>guess</strong> so the first round aims at the part you're least sure of.
+      </p>
       <div className="scorecard">
+        <div className="sc-row sc-head"><span /><span className="muted small">Our guess before testing</span></div>
         {SCORECARD.map((q) => (
           <div key={q.id} className="sc-row">
             <span>{q.q}</span>
@@ -907,10 +1064,10 @@ function FirstTest({ sprint, update }: P) {
       <blockquote className="hypothesis small">{h.sentence}</blockquote>
       <p className="muted small">
         Weakest on the scorecard: {weakest.map((id) => `${SCORECARD.find((q) => q.id === id)?.q} (${ANSWER_LABEL[card[id] ?? "unset"]})`).join(", ")}.
-        {Object.keys(card).length === 0 && " Fill in the scorecard on the Founding Hypothesis step to aim the test better."}
+        {Object.keys(card).length === 0 && " Mark your guess on the Founding Hypothesis step to aim the first round better."}
       </p>
       <div className="row">
-        <button className="accent" onClick={gen} disabled={busy}>{busy ? "Drafting…" : plan ? "Draft again" : "Draft the first test"}</button>
+        <button className="accent" onClick={gen} disabled={busy}>{busy ? "Drafting…" : plan ? "Draft again" : "Draft round 1"}</button>
         {plan && <button onClick={() => navigator.clipboard?.writeText(testPlanText(plan))}>Copy plan</button>}
         {plan && <span className="muted small">{plan.source === "claude" ? "Drafted by Claude" : plan.source === "edited" ? "Edited" : "Built-in draft"}</span>}
       </div>
@@ -931,6 +1088,7 @@ function FirstTest({ sprint, update }: P) {
         </div>
       )}
       {plan && <PlainSummaryEditor sprint={sprint} update={update} />}
+      <TestRounds sprint={sprint} update={update} />
     </div>
   );
 }

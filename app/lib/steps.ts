@@ -21,6 +21,18 @@ export type StepKind =
   | "hypothesis"
   | "test";
 
+export interface StepPart {
+  label: string;
+  minutes: number;
+}
+
+/** The silent Note-and-Vote rhythm for a 15-minute step: write, vote, then the Decider picks. */
+const NOTE_AND_VOTE: StepPart[] = [
+  { label: "Write alone", minutes: 5 },
+  { label: "Silent vote", minutes: 5 },
+  { label: "Short debate if needed, Decider picks", minutes: 5 },
+];
+
 export type Phase = "setup" | "basics" | "differentiation" | "approach" | "after";
 
 export interface StepDef {
@@ -33,6 +45,10 @@ export interface StepDef {
   minutes: number;
   /** Upper bound when the book gives a range. */
   maxMinutes?: number;
+  /** Timed parts inside the step, in order. Their minutes add up to `minutes`. */
+  parts?: StepPart[];
+  /** A quick fill-in page with no timebox of its own (it closes the block before it). */
+  fillIn?: boolean;
   output: string;
   board?: BoardKey;
   /** Short facilitator explanation, in our own words. */
@@ -73,7 +89,7 @@ export const STEPS: StepDef[] = [
     title: "Reset",
     phase: "setup",
     kind: "reset",
-    minutes: 10,
+    minutes: 30,
     output: "Ground rules",
     explain:
       "Two habits make this work. Aim for a rough first answer you can test, not a perfect plan. Think on your own before comparing notes, so the loudest idea doesn't win by default.",
@@ -90,6 +106,7 @@ export const STEPS: StepDef[] = [
     kind: "board",
     board: "customer",
     minutes: 15,
+    parts: NOTE_AND_VOTE,
     output: "1 customer",
     explain:
       "Name the people you're building for in words your mum would understand. A short, concrete group beats a pile of demographics. If it wouldn't survive a common-sense check, it's not your customer yet.",
@@ -107,6 +124,7 @@ export const STEPS: StepDef[] = [
     kind: "board",
     board: "problem",
     minutes: 15,
+    parts: NOTE_AND_VOTE,
     output: "1 problem statement",
     explain:
       "Write down the problem from the customer's side. Real problems already cost people time or money. If nobody is working around it today, be suspicious.",
@@ -124,6 +142,7 @@ export const STEPS: StepDef[] = [
     kind: "board",
     board: "advantages",
     minutes: 15,
+    parts: NOTE_AND_VOTE,
     output: "3 advantages",
     explain:
       "List why your team is the right one for this problem, in three kinds: something you can do that few can (capability), something you understand that others miss (insight), and the specific reason you care (motivation). Pick one of each.",
@@ -141,6 +160,7 @@ export const STEPS: StepDef[] = [
     kind: "board",
     board: "competition",
     minutes: 15,
+    parts: NOTE_AND_VOTE,
     output: "3 to 5 competitors + the gorilla",
     explain:
       "Think about everything the customer could choose instead: direct rivals, homemade workarounds, and simply doing nothing. Put at least one workaround and one 'do nothing' on the board, even if you don't keep them. Then name the single biggest alternative, the one you most need to beat.",
@@ -156,7 +176,8 @@ export const STEPS: StepDef[] = [
     title: "Basics one-pager",
     phase: "basics",
     kind: "basics",
-    minutes: 2,
+    minutes: 0,
+    fillIn: true,
     output: "Basics card",
     explain:
       "Here's everything you decided this morning on one card. Read it out loud. If something sounds off, jump back and fix it now. It's cheap to change today.",
@@ -184,6 +205,10 @@ export const STEPS: StepDef[] = [
     phase: "differentiation",
     kind: "custom",
     minutes: 30,
+    parts: [
+      { label: "Write your own scales", minutes: 20 },
+      { label: "Score them", minutes: 10 },
+    ],
     output: "Custom sliders",
     explain:
       "The common scales rarely tell the whole story. Invent your own: a good thing customers want on the right and its weak opposite on the left, chosen so you shine and the others struggle. Then score them like before.",
@@ -227,6 +252,10 @@ export const STEPS: StepDef[] = [
     kind: "board",
     board: "principles",
     minutes: 45,
+    parts: [
+      { label: "Write, vote, Decider picks", minutes: 40 },
+      { label: "Reword together (5 min at most)", minutes: 5 },
+    ],
     output: "3 principles",
     explain:
       "Turn the chart into three working rules: one for each differentiator, so it shows up in day-to-day choices, and one safeguard that stops success from hurting customers or anyone else. Skip slogans, because they don't help anyone decide. A fourth needs the Decider's OK.",
@@ -241,7 +270,8 @@ export const STEPS: StepDef[] = [
     title: "Mini Manifesto",
     phase: "differentiation",
     kind: "manifesto",
-    minutes: 2,
+    minutes: 0,
+    fillIn: true,
     output: "Mini Manifesto",
     explain:
       "Your chart and principles on one page. This is the end of day one. Print it, stick it on the wall and use it to settle arguments tomorrow.",
@@ -283,10 +313,14 @@ export const STEPS: StepDef[] = [
     title: "Strengths",
     phase: "approach",
     kind: "strengths",
-    minutes: 15,
-    output: "1 to 4 labels per approach",
+    minutes: 30,
+    parts: [
+      { label: "Letters and colours", minutes: 10 },
+      { label: "Label each approach alone", minutes: 20 },
+    ],
+    output: "A letter, a colour and 1 to 4 labels per approach",
     explain:
-      "Before plotting anything, give each approach one to four short positive labels, like 'cheap to build' or 'reaches people where they already are'. Vote on them, keep the best. The lenses lean on these labels, so every dot on a chart has a reason behind it.",
+      "First give each approach a letter and a colour. They stay the same on every chart, so patterns are easy to spot. Then, each on your own, give each approach one to four short positive labels, like 'cheap to build' or 'reaches people where they already are'. Vote on them, keep the best. The lenses lean on these labels, so every dot on a chart has a reason behind it.",
     prompts: ["What is this approach genuinely good at?", "Which label would a sceptic still accept?"],
   },
   {
@@ -295,8 +329,11 @@ export const STEPS: StepDef[] = [
     title: "Magic Lenses",
     phase: "approach",
     kind: "lenses",
-    minutes: 45,
-    maxMinutes: 60,
+    minutes: 60,
+    parts: [
+      { label: "Set up the four charts", minutes: 15 },
+      { label: "Place the approaches, one axis at a time", minutes: 45 },
+    ],
     output: "4 charts",
     explain:
       "Look at the approaches through four rival experts: the customer advocate, the pragmatic builder, the growth marketer and the money person. Place each approach relative to the others, one axis at a time. Rename the axes if they don't fit.",
@@ -311,10 +348,15 @@ export const STEPS: StepDef[] = [
     title: "Custom lenses",
     phase: "approach",
     kind: "customLenses",
-    minutes: 40,
-    output: "Custom charts",
+    minutes: 45,
+    parts: [
+      { label: "Review the labels, Decider picks 2", minutes: 5 },
+      { label: "Build your own charts", minutes: 30 },
+      { label: "Place them on the Day 1 chart", minutes: 10 },
+    ],
+    output: "2 to 4 custom charts + the Day 1 chart",
     explain:
-      "List what has to be true for this to click, especially the scary risks. The Decider picks the two that matter most, and you build one to three charts of your own from them. Then drop the approaches onto yesterday's 2x2 as one more lens.",
+      "Look back at the strengths labels and add anything else that has to be true for this to click, especially the scary risks. Vote quietly; the Decider picks the two that matter most. They become the axes of your first custom chart. Build two to four charts in all, then drop the approaches onto yesterday's 2x2 as one more lens.",
     prompts: [
       "What's the riskiest assumption in each approach?",
       "Which criterion would you bet the company on?",
@@ -327,6 +369,10 @@ export const STEPS: StepDef[] = [
     phase: "approach",
     kind: "decide",
     minutes: 15,
+    parts: [
+      { label: "Zoom out", minutes: 10 },
+      { label: "Decider picks", minutes: 5 },
+    ],
     output: "Bet + backup",
     explain:
       "Step back and look at every chart together. Does one approach keep landing top-right? Does one lens matter more than the rest? Then the Decider picks a top bet and a backup to switch to if the first one stalls.",
@@ -341,19 +387,19 @@ export const STEPS: StepDef[] = [
     minutes: 15,
     output: "Hypothesis",
     explain:
-      "Everything you picked folds into one sentence. Treat it as a bet to test, not a plan to defend. Edit any slot that reads awkwardly, then rate how sure you are about each part.",
+      "Everything you picked folds into one sentence. Treat it as a bet to test, not a plan to defend. Edit any slot that reads awkwardly. The scorecard under it stays empty until customers have reacted; for now, just mark your guess so the first test aims at the weakest part.",
     prompts: ["Which part of the sentence are you least sure about? Test that first."],
   },
   {
     n: 20,
     key: "test",
-    title: "First test",
+    title: "Test rounds",
     phase: "after",
     kind: "test",
     minutes: 30,
-    output: "Test plan",
+    output: "Test rounds and a scorecard per round",
     explain:
-      "The sprint ends in a bet, so plan how to check it. Pick the part of the hypothesis you're least sure about and design one small experiment for next week: a realistic fake, about five real customers, side by side with the gorilla, judged by what people do rather than what they say.",
+      "The sprint ends in a bet, so check it with customers in short rounds. Start with the pitch: how people would find it, understand it and decide to try it. Aim each round at the biggest risk, put it next to what they use today, and ask for something real (a sign-up, a booking, a payment). Fill in the scorecard after every round, change one thing, and go again until it clearly clicks or clearly doesn't.",
     prompts: ["What would a customer have to do (pay, sign up, book) to convince you?", "Which answer on the scorecard worries you most?"],
   },
 ];
@@ -409,6 +455,6 @@ export function suggestedMinutes(format: SprintFormat): number {
 }
 
 export function timeLabel(s: StepDef): string {
-  if (!s.minutes) return "optional";
+  if (!s.minutes) return s.fillIn ? "a few minutes" : "optional";
   return s.maxMinutes ? `${s.minutes}–${s.maxMinutes} min` : `${s.minutes} min`;
 }

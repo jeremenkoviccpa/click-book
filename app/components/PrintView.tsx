@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { Fragment } from "react";
 import { assembleHypothesis } from "@/lib/hypothesis";
-import { OPTION_COLORS, optionLetter, SCORECARD } from "@/lib/method";
-import { advantage, approaches, competitors, gorilla, lensWins, pickedNotes, scaleById } from "@/lib/sprint";
+import { SCORECARD } from "@/lib/method";
+import { ANSWER_TEXT } from "@/lib/rounds";
+import { advantage, approachColor, approachLetter, approaches, competitors, gorilla, lensWins, pickedNotes, scaleById } from "@/lib/sprint";
 import { citedSources, statsLine } from "@/lib/research";
 import { deciderName, firstSentence, isLocked } from "@/lib/locked";
 import { plainLines } from "@/lib/summary";
@@ -28,13 +29,14 @@ export function PrintView({ id }: { id: string }) {
   if (!s) return <main className="center muted">Loading…</main>;
 
   const h = assembleHypothesis(s);
+  const lastRound = [...(s.tests ?? [])].reverse().find((r) => Object.keys(r.scorecard).length);
   const opts = approaches(s);
   const wins = lensWins(s);
   const g = gorilla(s);
   const x = scaleById(s, s.axes[0]);
   const y = scaleById(s, s.axes[1]);
   const pos = (positions: Record<string, { x: number; y: number }>) =>
-    opts.map((o, i) => ({ id: o.id, label: "", x: positions[o.id]?.x ?? 50, y: positions[o.id]?.y ?? 50, color: OPTION_COLORS[i % OPTION_COLORS.length], mark: optionLetter(i) }));
+    opts.map((o, i) => ({ id: o.id, label: "", x: positions[o.id]?.x ?? 50, y: positions[o.id]?.y ?? 50, color: approachColor(s, o.id), mark: approachLetter(s, o.id) }));
 
   return (
     <div className="print-page">
@@ -104,7 +106,7 @@ export function PrintView({ id }: { id: string }) {
             <ul className="approaches">
               {opts.map((o, i) => (
                 <li key={o.id} className={o.id === s.topBet ? "bet" : o.id === s.backup ? "backup" : ""}>
-                  <span className="badge" style={{ background: OPTION_COLORS[i % OPTION_COLORS.length] }}>{optionLetter(i)}</span>
+                  <span className="badge" style={{ background: approachColor(s, o.id) }}>{approachLetter(s, o.id)}</span>
                   <div>
                     <strong>{o.text}</strong>
                     {o.id === s.topBet && <span className="tag">top bet</span>}
@@ -115,11 +117,11 @@ export function PrintView({ id }: { id: string }) {
                 </li>
               ))}
             </ul>
-            <h2>Scorecard</h2>
+            <h2>Scorecard{lastRound ? ` after round ${lastRound.n}` : ", filled in by customers"}</h2>
             <div className="sc-print">
               {SCORECARD.map((q) => {
-                const a = s.hypothesis.scorecard[q.id];
-                return <span key={q.id} className={`sc ${a ?? ""}`}>{q.q} <b>{a === "not-yet" ? "Not yet" : a ? a[0].toUpperCase() + a.slice(1) : "?"}</b></span>;
+                const a = lastRound?.scorecard[q.id];
+                return <span key={q.id} className={`sc ${a ?? ""}`}>{q.q} <b>{a ? ANSWER_TEXT[a] : "☐"}</b></span>;
               })}
             </div>
           </section>

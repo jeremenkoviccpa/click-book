@@ -2,7 +2,9 @@
 // step has what the method asks for. Each check explains itself in one line.
 
 import { looksLikeFeature } from "./coach";
-import { OPTION_TAGS, REQUIRED_OPTION_TAGS } from "./method";
+import { DECISIONS, decisionDef, isDrafted } from "./decider";
+import { deciderName } from "./locked";
+import { ADVANTAGE_TAGS, OPTION_TAGS, REQUIRED_OPTION_TAGS } from "./method";
 import { approaches, pickedNotes } from "./sprint";
 import { strengthLabels } from "./strengths";
 import { getStep } from "./steps";
@@ -53,10 +55,22 @@ export function optionsGate(s: Sprint): GateResult {
   return { blocks, warns };
 }
 
+/** Exactly one capability, one insight and one motivation: three slots, not the top three by votes. */
+export function advantagesGate(s: Sprint): GateResult {
+  const kept = pickedNotes(s, "advantages");
+  const blocks: string[] = [];
+  for (const t of ADVANTAGE_TAGS) {
+    const n = kept.filter((k) => k.tag === t.tag).length;
+    if (n !== 1) blocks.push(n === 0 ? `Keep one ${t.label.toLowerCase()}.` : `Keep only one ${t.label.toLowerCase()} (now ${n}).`);
+  }
+  return { blocks, warns: [] };
+}
+
 /** The competition step: a workaround and "do nothing" must at least be on the board. */
 export function competitionGate(s: Sprint): GateResult {
   const notes = s.boards.competition.notes;
   const blocks: string[] = [];
+  if (!notes.length) blocks.push("Nothing listed yet. An empty list usually means the problem isn't real; if customers truly have no answer today, write 'do nothing'.");
   if (!notes.some((n) => n.tag === "nothing")) blocks.push("Put a 'do nothing' on the board (carrying on as they are), even if you don't keep it.");
   if (!notes.some((n) => n.tag === "substitute")) blocks.push("Put a workaround on the board (what they cobble together today), even if you don't keep it.");
   const kept = pickedNotes(s, "competition").length;
@@ -84,22 +98,44 @@ export function strengthsGate(s: Sprint): GateResult {
   return { blocks, warns: [] };
 }
 
+/** Most teams build two to four charts of their own; one is allowed with a nudge. */
+export const CUSTOM_LENS_MIN = 2;
+export const CUSTOM_LENS_MAX = 4;
+
 export function customLensGate(s: Sprint): GateResult {
   const custom = s.lenses.filter((l) => !l.builtin).length;
   const blocks: string[] = [];
+  const warns: string[] = [];
   if (s.pickedCriteria.length !== 2) blocks.push("The Decider picks 2 criteria.");
-  if (custom < 1 || custom > 3) blocks.push(`Build 1 to 3 custom lenses (now ${custom}).`);
+  if (custom < 1 || custom > CUSTOM_LENS_MAX) blocks.push(`Build ${CUSTOM_LENS_MIN} to ${CUSTOM_LENS_MAX} custom charts (now ${custom}).`);
+  else if (custom < CUSTOM_LENS_MIN) warns.push(`Only ${custom} custom chart. Most teams need ${CUSTOM_LENS_MIN} to ${CUSTOM_LENS_MAX} to see a pattern; try one more from another risk.`);
+  const placed = approaches(s).filter((o) => s.diffLensPositions[o.id]).length;
+  if (s.axes[0] && s.axes[1] && approaches(s).length && placed === 0) warns.push("Place the approaches on the Day 1 chart too: it's one more lens.");
+  return { blocks, warns };
+}
+
+/**
+ * The sprint is complete only when the Decider has made the calls. Drafted answers (made for
+ * the Decider, not by them) hold the last step until the Decider confirms them.
+ */
+export function hypothesisGate(s: Sprint): GateResult {
+  const drafted = DECISIONS.filter((d) => isDrafted(s, d.key)).map((d) => decisionDef(d.key).title.toLowerCase());
+  const blocks: string[] = [];
+  if (drafted.length)
+    blocks.push(`${drafted.length} ${drafted.length === 1 ? "call is" : "calls are"} drafted, not decided (${drafted.join(", ")}). ${deciderName(s)} confirms them in the review packet or a 45-minute call before the sprint counts as complete.`);
   return { blocks, warns: [] };
 }
 
 /** The checks for a step, by its key. Steps without checks always pass. */
 export function stepGate(s: Sprint, n: number): GateResult {
   switch (getStep(n).key) {
+    case "advantages": return advantagesGate(s);
     case "competition": return competitionGate(s);
     case "principles": return principlesGate(s);
     case "options": return optionsGate(s);
     case "strengths": return strengthsGate(s);
     case "customLenses": return customLensGate(s);
+    case "hypothesis": return hypothesisGate(s);
     default: return { blocks: [], warns: [] };
   }
 }

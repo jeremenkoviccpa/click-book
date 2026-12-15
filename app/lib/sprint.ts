@@ -1,5 +1,5 @@
 import { isLocked, lockedText } from "./locked";
-import { CLASSIC_SCALES, DEFAULT_LENSES } from "./method";
+import { CLASSIC_SCALES, DEFAULT_LENSES, OPTION_COLORS, optionLetter } from "./method";
 import { STEPS, STEPS_VERSION } from "./steps";
 import type { Board, BoardKey, Note, Sprint } from "./types";
 
@@ -102,6 +102,41 @@ export function gorilla(s: Sprint): Note | undefined {
 /** Options kept by the Decider (3 to 7 approaches). */
 export function approaches(s: Sprint): Note[] {
   return pickedNotes(s, "options");
+}
+
+/**
+ * The letter an approach keeps on every chart. Once letters are handed out (the first part of
+ * the Strengths step) it is stored on the note; before that it follows the approach's place on
+ * the options board, so dropping one approach never re-letters the others.
+ */
+export function approachLetter(s: Sprint, id: string): string {
+  const notes = s.boards.options.notes;
+  const n = notes.find((x) => x.id === id);
+  if (n?.letter) return n.letter;
+  const i = notes.findIndex((x) => x.id === id);
+  return i >= 0 ? optionLetter(i) : "?";
+}
+
+/** The colour that goes with an approach's letter. */
+export function approachColor(s: Sprint, id: string): string {
+  const l = approachLetter(s, id);
+  const i = Math.max(0, l.charCodeAt(0) - 65);
+  return OPTION_COLORS[i % OPTION_COLORS.length];
+}
+
+/** Store a letter on every kept approach that has none, keeping letters unique. */
+export function assignLetters(s: Sprint): boolean {
+  const used = new Set(s.boards.options.notes.map((n) => n.letter).filter(Boolean));
+  let changed = false;
+  for (const o of approaches(s)) {
+    if (o.letter) continue;
+    let l = approachLetter(s, o.id);
+    for (let i = 0; used.has(l) && i < 26; i++) l = optionLetter(i);
+    o.letter = l;
+    used.add(l);
+    changed = true;
+  }
+  return changed;
 }
 
 export function scaleById(s: Sprint, id: string | null) {

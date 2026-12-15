@@ -4,9 +4,10 @@ import { CLASSIC_SCALES, DEFAULT_LENSES } from "@/lib/method";
 
 // The README table: step number -> default minutes, with Strengths (15 min) inserted as step 15
 // and the later steps one number up. The first test has a 30-minute timebox.
-const README_MINUTES: Record<number, number> = {
-  0: 5, 1: 10, 2: 15, 3: 15, 4: 15, 5: 15, 6: 2, 7: 20, 8: 30, 9: 5,
-  10: 45, 11: 45, 12: 2, 13: 30, 14: 30, 15: 15, 16: 45, 17: 40, 18: 15, 19: 15, 20: 30,
+/** Suggested minutes per step, from the book's checklist (0 = a quick fill-in page). */
+const BOOK_MINUTES: Record<number, number> = {
+  0: 5, 1: 30, 2: 15, 3: 15, 4: 15, 5: 15, 6: 0, 7: 20, 8: 30, 9: 5,
+  10: 45, 11: 45, 12: 0, 13: 30, 14: 30, 15: 30, 16: 60, 17: 45, 18: 15, 19: 15, 20: 30,
 };
 
 describe("step config", () => {
@@ -15,11 +16,21 @@ describe("step config", () => {
     expect(new Set(STEPS.map((s) => s.key)).size).toBe(STEPS.length);
   });
 
-  it("matches the README's suggested times", () => {
-    for (const s of STEPS) expect(s.minutes, `step ${s.n} ${s.title}`).toBe(README_MINUTES[s.n]);
-    expect(getStep(16).maxMinutes).toBe(60);
-    expect(timeLabel(getStep(16))).toBe("45–60 min");
+  it("matches the book's suggested times", () => {
+    for (const s of STEPS) expect(s.minutes, `step ${s.n} ${s.title}`).toBe(BOOK_MINUTES[s.n]);
+    expect(timeLabel(getStep(16))).toBe("60 min");
+    expect(timeLabel(getStep(6))).toBe("a few minutes");
     expect(timeLabel(getStep(20))).toBe("30 min");
+  });
+
+  it("splits steps into timed parts that add up to the step", () => {
+    for (const s of STEPS.filter((x) => x.parts)) {
+      expect(s.parts!.reduce((t, p) => t + p.minutes, 0), s.title).toBe(s.minutes);
+    }
+    expect(getStep(8).parts!.map((p) => p.minutes)).toEqual([20, 10]);
+    expect(getStep(15).parts!.map((p) => p.minutes)).toEqual([10, 20]);
+    expect(getStep(16).parts!.map((p) => p.minutes)).toEqual([15, 45]);
+    expect(getStep(17).parts!.map((p) => p.minutes)).toEqual([5, 30, 10]);
   });
 
   it("has no optional steps: the first test is part of the flow", () => {
@@ -68,7 +79,7 @@ describe("step config", () => {
     expect(liveSteps("one-day")).toContain(7);
     expect(Math.max(...liveSteps("differentiation"))).toBe(12);
     expect(liveSteps("opportunity")).toEqual([0, 1, 13, 14, 15, 16, 17, 18, 19, 20]);
-    expect(suggestedMinutes("two-day")).toBe(Object.values(README_MINUTES).reduce((a, b) => a + b, 0));
+    expect(suggestedMinutes("two-day")).toBe(Object.values(BOOK_MINUTES).reduce((a, b) => a + b, 0));
     expect(suggestedMinutes("one-day")).toBeLessThan(suggestedMinutes("two-day"));
   });
 

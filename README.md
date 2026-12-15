@@ -16,30 +16,37 @@ Source: `source/Click Book/` (104 page screenshots of *Click* by Jake Knapp and 
 9. Zoom out, look for the option that keeps winning. The Decider picks a top bet and a backup.
 10. Founding Hypothesis, one sentence: if we help [customer] solve [problem] with [approach], they will choose it over [competitors] because our solution is [differentiators]. Then test it with tiny loops (Design Sprints).
 
-## Agent steps (with the book's suggested time, all adjustable)
+## Agent steps (times from the book's checklist, all adjustable)
 
-| # | Step | What the agent does | Output | Default time |
+Each day runs 10:00 to about 15:30 with two breaks, leaving room to run over before 16:00. The app shows the clock time for every step and a break screen when a break is due.
+
+| # | Step | What the agent does | Output | Time |
 |---|---|---|---|---|
-| 0 | Setup | Who is the Decider, solo or team, full 2 days, 1 day (Basics as homework), or one day only | Sprint plan | 5 min |
-| 1 | Reset | Explains the rules: get started not perfect, work alone together | none | 10 min |
-| 2 | Customer | Note-and-Vote, pushes for plain language over demographics | 1 customer | 15 min |
-| 3 | Problem | Note-and-Vote | 1 problem statement | 15 min |
-| 4 | Advantages | Note-and-Vote, one each of capability, insight, motivation | 3 advantages | 15 min |
-| 5 | Competition | Note-and-Vote; direct, substitutes, do nothing; optional web research | 3 to 5 competitors + the gorilla | 15 min |
-| 6 | Basics one-pager | Assembles 2 to 5 | Basics card | 2 min |
-| 7 | Classic differentiators | Each person scores us vs each competitor on the 8 scales, "realistic optimism" | Scored sliders | 20 min |
-| 8 | Custom differentiators | Generates scales where we win and competitors look bad, then scores them | Custom sliders | 30 min |
+| 0 | Setup | Decider, team, format, a before-the-sprint checklist, the day plan and an offline note for everyone to send | Sprint plan | before |
+| 1 | Reset | The two working rules: get started not perfect, work alone together | Ground rules | 30 min |
+| 2 | Customer | Note-and-Vote (5 write, 5 vote, 5 debate if needed and pick) | 1 customer | 15 min |
+| 3 | Problem | Note-and-Vote | 1 problem | 15 min |
+| 4 | Advantages | Note-and-Vote in three groups; exactly one of each | Capability, insight, motivation | 15 min |
+| 5 | Competition | Note-and-Vote: direct, workarounds, do nothing; warns on an empty list | 3 to 5 + the gorilla | 15 min |
+| 6 | Basics one-pager | Fill-in page | Basics card | fill in |
+| | *Break* | | | 30 min |
+| 7 | Classic differentiators | Everyone scores the finished product on 8 scales | Scored sliders | 20 min |
+| 8 | Custom differentiators | Write own scales (20), then score them (10) | Custom sliders | 30 min |
 | 9 | Pick differentiators | Vote top 6, Decider picks 2 | 2 axes | 5 min |
-| 10 | 2x2 chart | Tries axis pairs until we're alone; flags dishonest placements | Differentiation 2x2 | 45 min |
-| 11 | Principles | Note-and-Vote on practical principles + safeguards | ~3 principles | 45 min |
-| 12 | Mini Manifesto | 2x2 + principles on one page. End of day 1 | Mini Manifesto | 2 min |
-| 13 | Options | Note-and-Vote; prompts "if plan A fails", other customers | 3 to 7 approaches | 30 min |
-| 14 | Approach summaries | One page each: title, why it's good, how it works (sketch) | Summaries | 30 min |
-| 15 | Magic Lenses | Plots options on customer, pragmatic, growth, money charts; labels editable | 4 charts | 45 to 60 min |
-| 16 | Custom lenses | Decider's 2 criteria, 2 to 4 custom charts, plus the day 1 2x2 | Custom charts | 40 min |
-| 17 | Decide | Shows the pattern, asks for top bet + backup | Bet + backup | 15 min |
-| 18 | Founding Hypothesis | Fills the sentence from the earlier picks | Hypothesis | 15 min |
-| 19 | Next: tiny loops | Optional: turns the hypothesis into a first test plan | Test plan | optional |
+| | *Lunch* | | | 60 min |
+| 10 | 2x2 chart | Swap pairs until we're alone top right | Differentiation 2x2 | 45 min |
+| 11 | Principles | Note-and-Vote, then at most 5 min of group rewording | ~3 principles | 45 min |
+| 12 | Mini Manifesto | Fill-in page. End of Day 1 | Mini Manifesto | fill in |
+| 13 | Options | Note-and-Vote across kinds of path | 3 to 7 approaches | 30 min |
+| 14 | Approach summaries | Title, one-line why, a rough sketch | Summaries | 30 min |
+| | *Break* | | | 30 min |
+| 15 | Strengths | Letters and colours (10), then 1 to 4 labels per approach (20) | Labels | 30 min |
+| 16 | Magic Lenses | Set up 4 charts (15), place approaches one axis at a time (45) | 4 charts | 60 min |
+| | *Lunch* | | | 60 min |
+| 17 | Custom lenses | Vote on the labels and Decider picks 2 (5), build 2 to 4 charts (30), place on the Day 1 chart (10) | Custom charts | 45 min |
+| 18 | Decide | Zoom out (10), Decider picks (5) | Bet + backup | 15 min |
+| 19 | Founding Hypothesis | Fills the sentence from earlier picks; the scorecard stays empty, with the team's guess noted | Hypothesis | 15 min |
+| 20 | Test rounds | Round 1 tests the pitch; each round logs sessions, the ask and a scorecard | Test log | after |
 
 ## How it facilitates
 - Shows a suggested timebox for every step, but the user can stretch it, cut it, skip ahead or come back. Nothing is locked.
